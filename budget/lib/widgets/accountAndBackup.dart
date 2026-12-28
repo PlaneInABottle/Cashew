@@ -80,6 +80,15 @@ Future<bool> signInGoogle(
     bool? drivePermissionsAttachments,
     bool? silentSignIn,
     Function()? next}) async {
+  if (localOnlyAndroid) {
+    if (silentSignIn != true) {
+      openSnackbar(SnackbarMessage(
+        title: 'Cashew Fork',
+        description: 'Google sign-in is unavailable. Use local backups.',
+      ));
+    }
+    return false;
+  }
   // bool isConnected = false;
   if (await checkLockedFeatureIfInDemoMode(context) == false) return false;
   if (appStateSettings["emailScanning"] == false) gMailPermissions = false;

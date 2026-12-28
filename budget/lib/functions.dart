@@ -1333,6 +1333,10 @@ double? getAmountFromString(String inputString) {
   return null;
 }
 
+// This Android application ID has no Firebase project or Google OAuth client.
+bool get localOnlyAndroid =>
+    getPlatform(ignoreEmulation: true) == PlatformOS.isAndroid;
+
 enum PlatformOS {
   isIOS,
   isAndroid,
