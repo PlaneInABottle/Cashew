@@ -81,6 +81,8 @@ class _ExchangeRatesState extends State<ExchangeRates> {
       }
     }
 
+    currencyExchange.remove("trl");
+
     // else {
     //   for (String key in [...customCurrencies, ...currencyExchange.keys]) {
     //     if (currenciesJSON.keys.contains(key) == false) {
@@ -225,9 +227,9 @@ class _ExchangeRatesState extends State<ExchangeRates> {
                   horizontal: 17, vertical: 5),
               child: TextFont(
                 text: "1 " +
-                    Provider.of<AllWallets>(context)
-                        .indexedByPk[appStateSettings["selectedWalletPk"]]!
-                        .currency
+                    currentCurrencyCode(Provider.of<AllWallets>(context)
+                            .indexedByPk[appStateSettings["selectedWalletPk"]]!
+                            .currency)
                         .toString()
                         .allCaps,
                 maxLines: 2,

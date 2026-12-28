@@ -2467,9 +2467,7 @@
   "trl": {
     "Currency": "Lira",
     "Code": "TRL",
-    "Symbol": "₺",
-    "CountryName": "Turkey",
-    "CountryCode": "TR"
+    "Symbol": "₺"
   },
   "tru": {
     "Currency": "TrueFi",
@@ -2484,7 +2482,9 @@
   "try": {
     "Currency": "Turkish Lira",
     "Code": "TRY",
-    "Symbol": "₺"
+    "Symbol": "₺",
+    "CountryName": "Turkey",
+    "CountryCode": "TR"
   },
   "ttd": {
     "Currency": "Dollar",

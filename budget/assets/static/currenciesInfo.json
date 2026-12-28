@@ -721,6 +721,11 @@
   {
     "Flag": "https://www.currencyremitapp.com/wp-content/themes/currencyremitapp/images/countryimages/turkey.png",
     "CountryName": "Turkey",
+    "Currency": "Turkish Lira",
+    "Code": "TRY",
+    "Symbol": "₺"
+  },
+  {
     "Currency": "Lira",
     "Code": "TRL",
     "Symbol": "₺"

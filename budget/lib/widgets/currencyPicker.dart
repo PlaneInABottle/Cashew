@@ -38,26 +38,26 @@ class _CurrencyPickerState extends State<CurrencyPicker> {
   String? selectedCurrency = null;
   String? searchText = "";
   Map<String, dynamic> currencies = {};
-  late String? initialCurrency = widget.initialCurrency;
   List<String> popularCurrenciesLocal = popularCurrencies;
 
   @override
   void initState() {
     super.initState();
-    if (widget.initialCurrency == null) {
+    final initialCurrency = currentCurrencyCode(widget.initialCurrency);
+    if (initialCurrency == null) {
       setState(() {
         selectedCurrency = getDevicesDefaultCurrencyCode();
       });
     } else {
       setState(() {
-        selectedCurrency = widget.initialCurrency;
-        if (!popularCurrencies.contains(widget.initialCurrency) &&
+        selectedCurrency = initialCurrency;
+        if (!popularCurrencies.contains(initialCurrency) &&
             selectedCurrency != "") {
           popularCurrenciesLocal =
               popularCurrencies.sublist(0, popularCurrencies.length - 1);
           // Don't add again if selected and custom currency
-          if (currenciesJSON[widget.initialCurrency] != null)
-            popularCurrenciesLocal.insert(0, widget.initialCurrency!);
+          if (currenciesJSON[initialCurrency] != null)
+            popularCurrenciesLocal.insert(0, initialCurrency);
         }
       });
     }
@@ -194,7 +194,8 @@ class _CurrencyPickerState extends State<CurrencyPicker> {
             delegate: SliverChildListDelegate(
               (searchText != "" || viewAll == true)
                   ? [
-                      for (String currencyKey in currencies.keys)
+                      for (String currencyKey in currencies.keys
+                          .where((key) => key != "trl"))
                         CurrencyItem(
                           currencyKey: currencyKey,
                           selected: selectedCurrency == currencyKey,

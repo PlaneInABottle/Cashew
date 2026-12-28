@@ -285,7 +285,8 @@ class TransactionEntry extends StatelessWidget {
     // and a custom exchange rate has not been set
     bool showOtherCurrency =
         transaction.walletFk != appStateSettings["selectedWalletPk"] &&
-            ((walletCurrency) != transactionCurrency);
+            currentCurrencyCode(walletCurrency) !=
+                currentCurrencyCode(transactionCurrency);
     bool unsetCustomCurrency = (currenciesJSON[transactionCurrency] == null ||
             currenciesJSON[walletCurrency] == null) &&
         (appStateSettings["customCurrencyAmounts"][walletCurrency] == null ||

@@ -1,4 +1,6 @@
 import 'package:budget/struct/settings.dart';
+import 'package:budget/struct/exchangeRate.dart';
+export 'package:budget/struct/exchangeRate.dart' show currentCurrencyCode;
 import 'dart:convert';
 import 'package:budget/database/tables.dart';
 import 'package:flutter/services.dart';
@@ -111,22 +113,8 @@ double getCurrencyExchangeRate(
   String? currencyKey, {
   Map<String, dynamic>? appStateSettingsPassed,
 }) {
-  if (currencyKey == null || currencyKey == "") return 1;
-  if ((appStateSettingsPassed ?? appStateSettings)["customCurrencyAmounts"]
-          ?[currencyKey] !=
-      null) {
-    return (appStateSettingsPassed ?? appStateSettings)["customCurrencyAmounts"]
-            [currencyKey]
-        .toDouble();
-  } else if ((appStateSettingsPassed ??
-          appStateSettings)["cachedCurrencyExchange"]?[currencyKey] !=
-      null) {
-    return (appStateSettingsPassed ??
-            appStateSettings)["cachedCurrencyExchange"][currencyKey]
-        .toDouble();
-  } else {
-    return 1;
-  }
+  return exchangeRateFor(
+      currencyKey, appStateSettingsPassed ?? appStateSettings);
 }
 
 double budgetAmountToPrimaryCurrency(AllWallets allWallets, Budget budget) {
