@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:math';
+import 'package:budget/struct/settings.dart';
 import 'package:flutter/material.dart';
 
 class PinWheelReveal extends StatefulWidget {
@@ -21,9 +23,10 @@ class PinWheelReveal extends StatefulWidget {
 
 class _PinWheelRevealState extends State<PinWheelReveal>
     with SingleTickerProviderStateMixin {
-  double? _fraction = 0.0;
   late Animation<double> _animation;
   late AnimationController _controller;
+  Timer? _delayTimer;
+  bool _started = false;
 
   @override
   void initState() {
@@ -32,28 +35,50 @@ class _PinWheelRevealState extends State<PinWheelReveal>
     _controller = AnimationController(duration: widget.duration, vsync: this);
 
     _animation = Tween(begin: 0.0, end: 1.0)
-        .animate(new CurvedAnimation(parent: _controller, curve: widget.curve))
-      ..addListener(() {
-        setState(() {
-          _fraction = _animation.value;
-        });
-      });
+        .animate(CurvedAnimation(parent: _controller, curve: widget.curve));
+  }
 
-    Future.delayed(widget.delay, () {
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+
+    final bool reduceMotion = appStateSettings["batterySaver"] == true ||
+        (MediaQuery.maybeOf(context)?.disableAnimations ?? false);
+    if (reduceMotion || widget.duration <= Duration.zero) {
+      _controller.value = 1.0;
+      return;
+    }
+
+    if (widget.delay > Duration.zero) {
+      _delayTimer = Timer(widget.delay, () {
+        if (mounted) {
+          _controller.forward();
+        }
+      });
+    } else {
       _controller.forward();
-    });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return ClipPath(
-      clipper: CirclePainter(fraction: _fraction!),
+    return AnimatedBuilder(
+      animation: _animation,
+      builder: (context, child) {
+        return ClipPath(
+          clipper: CirclePainter(fraction: _animation.value),
+          child: child,
+        );
+      },
       child: widget.child,
     );
   }
 
   @override
   void dispose() {
+    _delayTimer?.cancel();
     _controller.dispose();
     super.dispose();
   }

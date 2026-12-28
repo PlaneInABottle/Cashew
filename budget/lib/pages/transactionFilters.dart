@@ -106,6 +106,7 @@ class SearchFilters {
     RangeValues? amountRange,
     DateTimeRange? dateTimeRange,
     bool forceSetDateTimeRange = false,
+    bool forceSetPositiveCashFlow = false,
     String? searchQuery,
     String? titleContains,
     String? noteContains,
@@ -119,7 +120,9 @@ class SearchFilters {
       objectivePks: objectivePks ?? this.objectivePks,
       objectiveLoanPks: objectiveLoanPks ?? this.objectiveLoanPks,
       expenseIncome: expenseIncome ?? this.expenseIncome,
-      positiveCashFlow: positiveCashFlow,
+      positiveCashFlow: forceSetPositiveCashFlow == true
+          ? positiveCashFlow
+          : (positiveCashFlow ?? this.positiveCashFlow),
       paidStatus: paidStatus ?? this.paidStatus,
       transactionTypes: transactionTypes ?? this.transactionTypes,
       budgetTransactionFilters:
@@ -1293,8 +1296,10 @@ class AppliedFilterChips extends StatelessWidget {
       ));
     }
     // Categories
-    for (TransactionCategory category in await database.getAllCategories(
-        categoryFks: searchFilters.categoryPks, allCategories: false)) {
+    for (TransactionCategory category in searchFilters.categoryPks.isEmpty
+        ? const <TransactionCategory>[]
+        : await database.getAllCategories(
+            categoryFks: searchFilters.categoryPks, allCategories: false)) {
       out.add(AppliedFilterChip(
         label: category.name,
         customBorderColor: HexColor(
@@ -1304,10 +1309,13 @@ class AppliedFilterChips extends StatelessWidget {
         openFiltersSelection: openFiltersSelection,
       ));
     }
-    for (TransactionCategory category in await database.getAllCategories(
-        categoryFks: searchFilters.subcategoryPks,
-        allCategories: false,
-        includeSubCategories: true)) {
+    for (TransactionCategory category
+        in searchFilters.subcategoryPks?.isNotEmpty != true
+            ? const <TransactionCategory>[]
+            : await database.getAllCategories(
+                categoryFks: searchFilters.subcategoryPks,
+                allCategories: false,
+                includeSubCategories: true)) {
       out.add(AppliedFilterChip(
         label: category.name,
         customBorderColor: HexColor(
@@ -1433,7 +1441,11 @@ class AppliedFilterChips extends StatelessWidget {
       ));
     }
     // Budgets
-    for (Budget budget in await database.getAllBudgets()) {
+    final budgets = searchFilters.budgetPks.isEmpty &&
+            searchFilters.excludedBudgetPks.isEmpty
+        ? const <Budget>[]
+        : await database.getAllBudgets();
+    for (Budget budget in budgets) {
       if (searchFilters.budgetPks.contains(budget.budgetPk))
         out.add(AppliedFilterChip(
           label: budget.name,
@@ -1445,7 +1457,7 @@ class AppliedFilterChips extends StatelessWidget {
         ));
     }
     // Excluded Budgets
-    for (Budget budget in await database.getAllBudgets()) {
+    for (Budget budget in budgets) {
       if (searchFilters.excludedBudgetPks.contains(budget.budgetPk))
         out.add(AppliedFilterChip(
           label: "excluded-from".tr() + ": " + budget.name,
@@ -1463,8 +1475,9 @@ class AppliedFilterChips extends StatelessWidget {
       ));
     }
     // Objectives
-    for (Objective objective
-        in await database.getAllObjectives(objectiveType: ObjectiveType.goal)) {
+    for (Objective objective in searchFilters.objectivePks.isEmpty
+        ? const <Objective>[]
+        : await database.getAllObjectives(objectiveType: ObjectiveType.goal)) {
       if (searchFilters.objectivePks.contains(objective.objectivePk))
         out.add(AppliedFilterChip(
           label: objective.name,
@@ -1482,8 +1495,9 @@ class AppliedFilterChips extends StatelessWidget {
       ));
     }
     // Loan Objectives
-    for (Objective objective
-        in await database.getAllObjectives(objectiveType: ObjectiveType.loan)) {
+    for (Objective objective in searchFilters.objectiveLoanPks.isEmpty
+        ? const <Objective>[]
+        : await database.getAllObjectives(objectiveType: ObjectiveType.loan)) {
       if (searchFilters.objectiveLoanPks.contains(objective.objectivePk))
         out.add(AppliedFilterChip(
           label: objective.name,
@@ -1516,7 +1530,7 @@ class AppliedFilterChips extends StatelessWidget {
               includeYear:
                   searchFilters.dateTimeRange!.end != DateTime.now().year,
             ),
-        openFiltersSelection: () => {openSelectDate!()},
+        openFiltersSelection: openSelectDate ?? openFiltersSelection,
       ));
     }
     // Date from search text
@@ -1527,7 +1541,7 @@ class AppliedFilterChips extends StatelessWidget {
       out.add(AppliedFilterChip(
         customBorderColor: Theme.of(context).colorScheme.tertiary,
         label: parsedDateTimeQuery.formatDate(context.locale.toString()),
-        openFiltersSelection: () => {openSelectDate!()},
+        openFiltersSelection: openSelectDate ?? openFiltersSelection,
       ));
     }
     // Amount from search text
@@ -1539,7 +1553,7 @@ class AppliedFilterChips extends StatelessWidget {
       out.add(AppliedFilterChip(
         customBorderColor: Theme.of(context).colorScheme.tertiary,
         label: "= " + lowerBound.toString(),
-        openFiltersSelection: () => {openSelectDate!()},
+        openFiltersSelection: openFiltersSelection,
       ));
     }
 

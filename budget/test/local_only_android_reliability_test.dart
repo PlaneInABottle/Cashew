@@ -1,3 +1,4 @@
+import 'package:budget/pages/transactionsSearchPage.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -89,6 +90,36 @@ void main() {
       ),
     );
   }
+
+  testWidgets('clearing a search cancels pending text even on a narrow screen',
+      (tester) async {
+    appStateSettings.addAll({'materialYou': true, 'incognitoKeyboard': true});
+    final queries = <String?>[];
+    final controller = TextEditingController(text: 'initial');
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(buildLocalizedApp(Scaffold(
+        body: SizedBox(
+      width: 170,
+      child:
+          TransactionSearchInput(controller: controller, onQuery: queries.add),
+    ))));
+    await tester.pumpAndSettle();
+    expect(find.text('initial'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'coffee');
+    await tester.pump();
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(controller.text, isEmpty);
+    expect(queries, [null]);
+    await tester.enterText(find.byType(TextField), 'train');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(queries, [null, 'train']);
+    await tester.enterText(find.byType(TextField), 'late');
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(queries, [null, 'train']);
+  });
 
   group('exchange rates', () {
     test('valid response replaces cached rates and provider date', () async {

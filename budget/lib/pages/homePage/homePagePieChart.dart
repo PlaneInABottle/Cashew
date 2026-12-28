@@ -39,10 +39,17 @@ class _HomePagePieChartState extends State<HomePagePieChart>
     homePageStateKey.currentState?.refreshState();
   }
 
+  late final _pageController = PageController(
+      initialPage: appStateSettings["pieChartTotal"] != "incoming" ? 0 : 1);
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final PageController _pageController = PageController(
-        initialPage: appStateSettings["pieChartTotal"] != "incoming" ? 0 : 1);
     TransactionCategory? selectedCategory;
 
     const double borderRadius = 15;

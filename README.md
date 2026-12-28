@@ -17,11 +17,17 @@
 
 ### Moving to this Android fork
 
+Already imported into build 417 or 418 and seeing a blank transaction list?
+Update the fork in place to **5.4.3.419 or later** and check the accounts
+before importing again. The upgrade can repair the incorrectly labelled
+database on opening. Reimporting would replace any newer local edits.
+
 1. Export a local database from the original app. Keep the original file
    and, if you already use this fork, export its current data separately.
-2. Use a release with database schema **50**. The local importer checks
-   schemas 45, 46, 47, 49 and 50, including official schema 49 mistakenly
-   marked as 47 by earlier builds. A version number alone does not guarantee
+2. Use a release with database schema **50** (starting with 5.4.3.419).
+   The local importer checks schemas 45, 46, this fork’s 47, 49 and 50,
+   including official schema 49 mistakenly marked as 47 by earlier builds.
+   A version number alone does not guarantee
    compatibility. Import replaces the current ledger; it does not merge it.
 3. Restart when prompted, then compare each account balance, transactions,
    budgets and goals. Do not downgrade or import the fork's export back

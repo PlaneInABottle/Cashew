@@ -71,6 +71,7 @@ class TextInput extends StatelessWidget {
   final VoidCallback? onTap;
   final bool obscureText;
   final IconData? icon;
+  final Widget? trailing;
   final EdgeInsetsDirectional padding;
   final bool autoFocus;
   final VoidCallback? onEditingComplete;
@@ -109,6 +110,7 @@ class TextInput extends StatelessWidget {
     this.onTap,
     this.obscureText = false,
     this.icon,
+    this.trailing,
     this.padding = const EdgeInsetsDirectional.only(start: 18.0, end: 18),
     this.autoFocus = false,
     this.onEditingComplete,
@@ -228,24 +230,27 @@ class TextInput extends StatelessWidget {
                 filled: bubbly == false ? true : false,
                 fillColor: Colors.transparent,
                 isDense: true,
-                suffixIconConstraints: BoxConstraints(maxHeight: 20),
-                suffixIcon: bubbly == false || icon == null
-                    ? null
-                    : Padding(
-                        padding: const EdgeInsetsDirectional.only(
-                            end: 13.0, start: 5),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: <Widget>[
-                            Icon(
-                              icon,
-                              size: 20,
-                              color: Theme.of(context).colorScheme.secondary,
+                suffixIconConstraints:
+                    trailing == null ? BoxConstraints(maxHeight: 20) : null,
+                suffixIcon: trailing ??
+                    (bubbly == false || icon == null
+                        ? null
+                        : Padding(
+                            padding: const EdgeInsetsDirectional.only(
+                                end: 13.0, start: 5),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              children: <Widget>[
+                                Icon(
+                                  icon,
+                                  size: 20,
+                                  color:
+                                      Theme.of(context).colorScheme.secondary,
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
-                      ),
+                          )),
                 icon: bubbly == false
                     ? icon != null
                         ? Icon(

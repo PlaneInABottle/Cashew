@@ -135,11 +135,13 @@ class HomePageWalletList extends StatelessWidget {
                                 for (WalletWithDetails walletDetails
                                     in snapshot.data!)
                                   WalletEntryRow(
-                                    selected: Provider.of<AllWallets>(context)
-                                            .indexedByPk[appStateSettings[
-                                                "selectedWalletPk"]]
-                                            ?.currency ==
-                                        walletDetails.wallet.currency,
+                                    selected: currentCurrencyCode(
+                                            Provider.of<AllWallets>(context)
+                                                .indexedByPk[appStateSettings[
+                                                    "selectedWalletPk"]]
+                                                ?.currency) ==
+                                        currentCurrencyCode(
+                                            walletDetails.wallet.currency),
                                     walletWithDetails: walletDetails,
                                     isCurrencyRow: true,
                                     percent: (totalAmountSpent == 0

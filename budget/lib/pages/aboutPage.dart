@@ -752,7 +752,9 @@ void openLicensesPage(BuildContext context) {
               "exchange-rate-notice-description".tr());
 }
 
-void deleteAllDataFlow(BuildContext context) {
+void deleteAllDataFlow(BuildContext context, {bool? localOnlyAndroidOverride}) {
+  final bool allowCloudErase =
+      onlineUiEnabled(localOnlyAndroidOverride: localOnlyAndroidOverride);
   openPopup(
     context,
     title: "erase-everything".tr(),
@@ -760,54 +762,57 @@ void deleteAllDataFlow(BuildContext context) {
     icon: appStateSettings["outlinedIcons"]
         ? Icons.warning_outlined
         : Icons.warning_rounded,
-    onExtraLabel2: "erase-synced-data-and-cloud-backups".tr(),
-    onExtra2: () {
-      popRoute(context);
-      openBottomSheet(
-        context,
-        PopupFramework(
-          title: "erase-cloud-data".tr(),
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsetsDirectional.only(
-                  bottom: 18,
-                  start: 5,
-                  end: 5,
-                ),
-                child: TextFont(
-                  text: "erase-cloud-data-description".tr(),
-                  fontSize: 16.5,
-                  textAlign: TextAlign.center,
-                  maxLines: 10,
+    onExtraLabel2:
+        allowCloudErase ? "erase-synced-data-and-cloud-backups".tr() : null,
+    onExtra2: allowCloudErase
+        ? () {
+            popRoute(context);
+            openBottomSheet(
+              context,
+              PopupFramework(
+                title: "erase-cloud-data".tr(),
+                child: Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(
+                        bottom: 18,
+                        start: 5,
+                        end: 5,
+                      ),
+                      child: TextFont(
+                        text: "erase-cloud-data-description".tr(),
+                        fontSize: 16.5,
+                        textAlign: TextAlign.center,
+                        maxLines: 10,
+                      ),
+                    ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: SyncCloudBackupButton(
+                            onTap: () async {
+                              popRoute(context);
+                              pushRoute(context, AccountsPage());
+                            },
+                          ),
+                        ),
+                        SizedBox(width: 18),
+                        Expanded(
+                          child: BackupsCloudBackupButton(
+                            onTap: () async {
+                              popRoute(context);
+                              pushRoute(context, AccountsPage());
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
-              Row(
-                children: [
-                  Expanded(
-                    child: SyncCloudBackupButton(
-                      onTap: () async {
-                        popRoute(context);
-                        pushRoute(context, AccountsPage());
-                      },
-                    ),
-                  ),
-                  SizedBox(width: 18),
-                  Expanded(
-                    child: BackupsCloudBackupButton(
-                      onTap: () async {
-                        popRoute(context);
-                        pushRoute(context, AccountsPage());
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      );
-    },
+            );
+          }
+        : null,
     onSubmit: () async {
       popRoute(context);
       openPopup(
@@ -837,11 +842,99 @@ void deleteAllDataFlow(BuildContext context) {
 }
 
 class AboutLinks extends StatelessWidget {
-  const AboutLinks({required this.containerColor, Key? key}) : super(key: key);
+  const AboutLinks(
+      {required this.containerColor, this.localOnlyAndroidOverride, Key? key})
+      : super(key: key);
   final Color containerColor;
+  final bool? localOnlyAndroidOverride;
 
   @override
   Widget build(BuildContext context) {
+    final List<Widget> links = [
+      _buildTappable(
+        context: context,
+        isExternalLink: true,
+        onTap: () => openUrl("https://github.com/jameskokoska/Cashew"),
+        icon: MoreIcons.github,
+        text: "app-is-open-source".tr(namedArgs: {"app": globalAppName}),
+      ),
+      _buildTappable(
+        context: context,
+        isExternalLink: true,
+        onTap: () => openUrl("https://cashewapp.web.app/faq.html"),
+        icon: appStateSettings["outlinedIcons"]
+            ? Icons.live_help_outlined
+            : Icons.live_help_rounded,
+        text: "guide-and-faq".tr(),
+      ),
+      if (onlineUiEnabled(localOnlyAndroidOverride: localOnlyAndroidOverride))
+        _buildTappable(
+          context: context,
+          isExternalLink: false,
+          onTap: () => openBottomSheet(context,
+              RatingPopup(localOnlyAndroidOverride: localOnlyAndroidOverride),
+              fullSnap: true),
+          icon: appStateSettings["outlinedIcons"]
+              ? Icons.rate_review_outlined
+              : Icons.rate_review_rounded,
+          text: "feedback".tr(),
+        ),
+      _buildTappable(
+        context: context,
+        isExternalLink: false,
+        onTap: () => showChangelogForce(context),
+        icon: appStateSettings["outlinedIcons"]
+            ? Icons.list_alt_outlined
+            : Icons.list_alt_rounded,
+        text: "changelog".tr(),
+      ),
+      _buildTappable(
+        context: context,
+        isExternalLink: false,
+        onTap: () => openOnBoarding(context),
+        icon: appStateSettings["outlinedIcons"]
+            ? Icons.door_front_door_outlined
+            : Icons.door_front_door_rounded,
+        text: "view-app-intro".tr(),
+      ),
+      _buildTappable(
+        context: context,
+        isExternalLink: true,
+        onTap: () => openUrl("http://cashewapp.web.app/policy.html"),
+        icon: appStateSettings["outlinedIcons"]
+            ? Icons.policy_outlined
+            : Icons.policy_rounded,
+        text: "privacy-policy".tr(),
+      ),
+      _buildTappable(
+        context: context,
+        isExternalLink: false,
+        onTap: () => openLicensesPage(context),
+        icon: appStateSettings["outlinedIcons"]
+            ? Icons.account_balance_outlined
+            : Icons.account_balance_rounded,
+        text: "view-licenses-and-legalese".tr(),
+      ),
+      _buildTappable(
+        context: context,
+        isExternalLink: false,
+        onTap: () => deleteAllDataFlow(context,
+            localOnlyAndroidOverride: localOnlyAndroidOverride),
+        icon: appStateSettings["outlinedIcons"]
+            ? Icons.delete_sweep_outlined
+            : Icons.delete_sweep_rounded,
+        text: "delete-all-data".tr(),
+        color: Colors.red.withOpacity(0.4),
+      ),
+    ];
+    final List<Widget> children = [];
+    for (int i = 0; i < links.length; i++) {
+      if (i > 0) {
+        children
+            .add(const HorizontalBreak(padding: EdgeInsetsDirectional.zero));
+      }
+      children.add(links[i]);
+    }
     return Padding(
       padding:
           const EdgeInsetsDirectional.symmetric(horizontal: 15, vertical: 5),
@@ -851,87 +944,7 @@ class AboutLinks extends StatelessWidget {
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          children: [
-            _buildTappable(
-              context: context,
-              isExternalLink: true,
-              onTap: () => openUrl("https://github.com/jameskokoska/Cashew"),
-              icon: MoreIcons.github,
-              text: "app-is-open-source".tr(namedArgs: {"app": globalAppName}),
-            ),
-            const HorizontalBreak(padding: EdgeInsetsDirectional.zero),
-            _buildTappable(
-              context: context,
-              isExternalLink: true,
-              onTap: () => openUrl("https://cashewapp.web.app/faq.html"),
-              icon: appStateSettings["outlinedIcons"]
-                  ? Icons.live_help_outlined
-                  : Icons.live_help_rounded,
-              text: "guide-and-faq".tr(),
-            ),
-            const HorizontalBreak(padding: EdgeInsetsDirectional.zero),
-            _buildTappable(
-              context: context,
-              isExternalLink: false,
-              onTap: () =>
-                  openBottomSheet(context, RatingPopup(), fullSnap: true),
-              icon: appStateSettings["outlinedIcons"]
-                  ? Icons.rate_review_outlined
-                  : Icons.rate_review_rounded,
-              text: "feedback".tr(),
-            ),
-            const HorizontalBreak(padding: EdgeInsetsDirectional.zero),
-            _buildTappable(
-              context: context,
-              isExternalLink: false,
-              onTap: () => showChangelogForce(context),
-              icon: appStateSettings["outlinedIcons"]
-                  ? Icons.list_alt_outlined
-                  : Icons.list_alt_rounded,
-              text: "changelog".tr(),
-            ),
-            const HorizontalBreak(padding: EdgeInsetsDirectional.zero),
-            _buildTappable(
-              context: context,
-              isExternalLink: false,
-              onTap: () => openOnBoarding(context),
-              icon: appStateSettings["outlinedIcons"]
-                  ? Icons.door_front_door_outlined
-                  : Icons.door_front_door_rounded,
-              text: "view-app-intro".tr(),
-            ),
-            const HorizontalBreak(padding: EdgeInsetsDirectional.zero),
-            _buildTappable(
-              context: context,
-              isExternalLink: true,
-              onTap: () => openUrl("http://cashewapp.web.app/policy.html"),
-              icon: appStateSettings["outlinedIcons"]
-                  ? Icons.policy_outlined
-                  : Icons.policy_rounded,
-              text: "privacy-policy".tr(),
-            ),
-            const HorizontalBreak(padding: EdgeInsetsDirectional.zero),
-            _buildTappable(
-              context: context,
-              isExternalLink: false,
-              onTap: () => openLicensesPage(context),
-              icon: appStateSettings["outlinedIcons"]
-                  ? Icons.account_balance_outlined
-                  : Icons.account_balance_rounded,
-              text: "view-licenses-and-legalese".tr(),
-            ),
-            const HorizontalBreak(padding: EdgeInsetsDirectional.zero),
-            _buildTappable(
-              context: context,
-              isExternalLink: false,
-              onTap: () => deleteAllDataFlow(context),
-              icon: appStateSettings["outlinedIcons"]
-                  ? Icons.delete_sweep_outlined
-                  : Icons.delete_sweep_rounded,
-              text: "delete-all-data".tr(),
-              color: Colors.red.withOpacity(0.4),
-            ),
-          ],
+          children: children,
         ),
       ),
     );

@@ -44,13 +44,24 @@ class _LineChart extends StatefulWidget {
   State<_LineChart> createState() => _LineChartState();
 }
 
-class _LineChartState extends State<_LineChart> with WidgetsBindingObserver {
+class _LineChartState extends State<_LineChart> {
   bool loaded = false;
+  bool _didStartReveal = false;
   double extraHorizontalPadding = 10;
+
   @override
-  void initState() {
-    super.initState();
-    Future.delayed(Duration(milliseconds: 0), () {
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_didStartReveal) return;
+    _didStartReveal = true;
+    final bool reduceMotion = appStateSettings["batterySaver"] == true ||
+        (MediaQuery.maybeOf(context)?.disableAnimations ?? false);
+    if (reduceMotion) {
+      loaded = true;
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       setState(() {
         loaded = true;
       });
@@ -59,15 +70,21 @@ class _LineChartState extends State<_LineChart> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    final bool reduceMotion = appStateSettings["batterySaver"] == true ||
+        (MediaQuery.maybeOf(context)?.disableAnimations ?? false);
     return Padding(
       padding: EdgeInsets.only(
           right: 15 + extraHorizontalPadding, top: 8, bottom: 0),
       child: GestureDetector(
-        child: LineChart(
-          data,
-          duration: const Duration(milliseconds: 2000),
-          curve: Curves.fastLinearToSlowEaseIn,
-          chartRendererKey: ValueKey(1),
+        child: RepaintBoundary(
+          child: LineChart(
+            data,
+            duration: reduceMotion
+                ? Duration.zero
+                : const Duration(milliseconds: 400),
+            curve: reduceMotion ? Curves.linear : Curves.easeOutCubic,
+            chartRendererKey: ValueKey(1),
+          ),
         ),
       ),
     );
@@ -213,20 +230,16 @@ class _LineChartState extends State<_LineChart> with WidgetsBindingObserver {
               value,
               titleMeta,
             ) {
-              bool show = false;
-              if (value == titleMeta.max || value == titleMeta.min) {
-                return SizedBox.shrink();
-              } else if (value == 0) {
-                show = true;
-              } else if (value < widget.maxPair.y &&
-                  value > 1 &&
-                  value < titleMeta.max) {
-                show = true;
-              } else if (value > widget.minPair.y &&
-                  value < 1 &&
-                  value > titleMeta.min) {
-                show = true;
-              } else {
+              final bool show = value != titleMeta.max &&
+                  value != titleMeta.min &&
+                  (value == 0 ||
+                      (value < widget.maxPair.y &&
+                          value > 1 &&
+                          value < titleMeta.max) ||
+                      (value > widget.minPair.y &&
+                          value < 1 &&
+                          value > titleMeta.min));
+              if (!show) {
                 return SizedBox.shrink();
               }
 
@@ -339,19 +352,19 @@ class _LineChartState extends State<_LineChart> with WidgetsBindingObserver {
           }).toList();
         },
         touchCallback: (FlTouchEvent event, LineTouchResponse? touchResponse) {
-          if (!event.isInterestedForInteractions || touchResponse == null) {
+          final List<LineBarSpot>? lineBarSpots = touchResponse?.lineBarSpots;
+          if (!event.isInterestedForInteractions ||
+              lineBarSpots == null ||
+              lineBarSpots.isEmpty) {
             touchedValue = null;
             return;
           }
 
-          // print(event.runtimeType);
-
-          double value = touchResponse.lineBarSpots![0].x;
-          if (event.runtimeType == FlLongPressStart) {
+          final double value = lineBarSpots.first.x;
+          if (event is FlLongPressStart) {
             HapticFeedback.selectionClick();
           } else if (touchedValue != value.toInt() &&
-              (event.runtimeType == FlLongPressMoveUpdate ||
-                  event.runtimeType == FlPanUpdateEvent)) {
+              (event is FlLongPressMoveUpdate || event is FlPanUpdateEvent)) {
             HapticFeedback.selectionClick();
           }
 

@@ -114,10 +114,11 @@ class MoreActionsPageState extends State<MoreActionsPage> {
           ),
         ],
         listWidgets: [
-          Padding(
-            padding: const EdgeInsetsDirectional.only(bottom: 8.0),
-            child: PremiumBanner(),
-          ),
+          if (!localOnlyAndroid)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(bottom: 8.0),
+              child: PremiumBanner(),
+            ),
           MorePages()
         ],
       );
@@ -198,22 +199,23 @@ class MorePages extends StatelessWidget {
                   isOutlined: true,
                 ),
               ),
-              Expanded(
-                child: Padding(
-                  padding: EdgeInsetsDirectional.symmetric(
-                      vertical: 5, horizontal: 4),
-                  child: SettingsContainer(
-                    onTap: () {
-                      openBottomSheet(context, RatingPopup(), fullSnap: true);
-                    },
-                    title: "feedback".tr(),
-                    icon: appStateSettings["outlinedIcons"]
-                        ? Icons.rate_review_outlined
-                        : Icons.rate_review_rounded,
-                    isOutlined: true,
+              if (onlineUiEnabled())
+                Expanded(
+                  child: Padding(
+                    padding: EdgeInsetsDirectional.symmetric(
+                        vertical: 5, horizontal: 4),
+                    child: SettingsContainer(
+                      onTap: () {
+                        openBottomSheet(context, RatingPopup(), fullSnap: true);
+                      },
+                      title: "feedback".tr(),
+                      icon: appStateSettings["outlinedIcons"]
+                          ? Icons.rate_review_outlined
+                          : Icons.rate_review_rounded,
+                      isOutlined: true,
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
           Row(
@@ -243,9 +245,17 @@ class MorePages extends StatelessWidget {
                       : SizedBox.shrink(),
               if (hasSideNavigation == false)
                 Expanded(
-                    child: GoogleAccountLoginButton(
-                  key: settingsGoogleAccountLoginButtonKey,
-                )),
+                  child: localOnlyAndroid
+                      ? SettingsContainerOpenPage(
+                          openPage: EditWalletsPage(),
+                          title: "accounts".tr(),
+                          icon: navBarIconsData["accountDetails"]!.iconData,
+                          isOutlined: true,
+                        )
+                      : GoogleAccountLoginButton(
+                          key: settingsGoogleAccountLoginButtonKey,
+                        ),
+                ),
             ],
           ),
           if (hasSideNavigation == false)
@@ -299,16 +309,17 @@ class MorePages extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Expanded(
-                  flex: 1,
-                  child: SettingsContainerOpenPage(
-                    isOutlinedColumn: true,
-                    openPage: EditWalletsPage(),
-                    title: navBarIconsData["accountDetails"]!.label.tr(),
-                    icon: navBarIconsData["accountDetails"]!.iconData,
-                    isOutlined: true,
+                if (!localOnlyAndroid)
+                  Expanded(
+                    flex: 1,
+                    child: SettingsContainerOpenPage(
+                      isOutlinedColumn: true,
+                      openPage: EditWalletsPage(),
+                      title: navBarIconsData["accountDetails"]!.label.tr(),
+                      icon: navBarIconsData["accountDetails"]!.iconData,
+                      isOutlined: true,
+                    ),
                   ),
-                ),
                 Expanded(
                   flex: 1,
                   child: SettingsContainerOpenPage(

@@ -1,6 +1,7 @@
 import 'package:budget/colors.dart';
 import 'package:budget/database/tables.dart';
 import 'package:budget/struct/databaseGlobal.dart';
+import 'package:budget/struct/settings.dart';
 import 'package:budget/widgets/categoryIcon.dart';
 import 'package:budget/widgets/fadeIn.dart';
 import 'package:budget/widgets/navigationSidebar.dart';
@@ -172,100 +173,81 @@ class PieChartDisplay extends StatefulWidget {
 
 class PieChartDisplayState extends State<PieChartDisplay> {
   int touchedIndex = -1;
-  bool scaleIn = false;
-  int showLabels = 0;
+
   @override
-  void initState() {
-    super.initState();
-    Future.delayed(Duration(milliseconds: 0), () {
-      setState(() {
-        scaleIn = true;
-      });
-    });
-    Future.delayed(Duration(milliseconds: 500), () async {
-      int numCategories = (await database.getAllCategories()).length;
-      for (int i = 1; i <= numCategories + 25; i++) {
-        await Future.delayed(const Duration(milliseconds: 70));
-        if (mounted)
-          setState(() {
-            showLabels = showLabels + 1;
-          });
-      }
-    });
+  void didUpdateWidget(covariant PieChartDisplay oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (touchedIndex < 0) return;
+    final selected = oldWidget.data[touchedIndex].category.categoryPk;
+    touchedIndex =
+        widget.data.indexWhere((item) => item.category.categoryPk == selected);
   }
 
-  void setTouchedIndex(index) {
+  void setTouchedIndex(int index) {
+    final int sanitizedIndex =
+        index < 0 || index >= widget.data.length ? -1 : index;
+    if (sanitizedIndex == touchedIndex) return;
     setState(() {
-      touchedIndex = index;
+      touchedIndex = sanitizedIndex;
     });
   }
 
   void setTouchedCategoryPk(String? categoryPk) {
     if (categoryPk == null) return;
-    int index = 0;
-    bool found = false;
-    for (CategoryWithTotal category in widget.data) {
-      if (category.category.categoryPk == categoryPk) {
-        found = true;
-        break;
+    final int index = widget.data
+        .indexWhere((category) => category.category.categoryPk == categoryPk);
+    setTouchedIndex(index);
+  }
+
+  void _handleTouch(FlTouchEvent event, PieTouchResponse? pieTouchResponse) {
+    if (!event.isInterestedForInteractions) return;
+
+    final int? rawIndex = pieTouchResponse?.touchedSection?.touchedSectionIndex;
+    final int index =
+        rawIndex != null && rawIndex >= 0 && rawIndex < widget.data.length
+            ? rawIndex
+            : -1;
+    if (index < 0) return;
+
+    if (event is! FlTapDownEvent && event is! FlLongPressMoveUpdate) return;
+    if (touchedIndex == index) {
+      if (event is FlTapDownEvent) {
+        setTouchedIndex(-1);
+        widget.setSelectedCategory("-1", null);
       }
-      index++;
+      return;
     }
-    if (found == false)
-      setTouchedIndex(-1);
-    else
-      setTouchedIndex(index);
+    setTouchedIndex(index);
+    final category = widget.data[index].category;
+    widget.setSelectedCategory(category.categoryPk, category);
   }
 
   @override
   Widget build(BuildContext context) {
+    final bool reduceMotion = appStateSettings["batterySaver"] == true ||
+        (MediaQuery.maybeOf(context)?.disableAnimations ?? false);
+    final Duration transition =
+        reduceMotion ? Duration.zero : const Duration(milliseconds: 400);
     return PinWheelReveal(
-      delay: Duration(milliseconds: 0),
-      duration: Duration(milliseconds: 850),
-      child: PieChart(
-        PieChartData(
-          startDegreeOffset: -45,
-          pieTouchData: PieTouchData(
-              touchCallback: (FlTouchEvent event, pieTouchResponse) {
-            // print(event.runtimeType);
-            setState(() {
-              if (!event.isInterestedForInteractions ||
-                  pieTouchResponse == null ||
-                  pieTouchResponse.touchedSection == null) {
-                return;
-              }
-              if (event.runtimeType == FlTapDownEvent &&
-                  touchedIndex !=
-                      pieTouchResponse.touchedSection!.touchedSectionIndex) {
-                touchedIndex =
-                    pieTouchResponse.touchedSection!.touchedSectionIndex;
-                // print("TOUCHED");
-                // print(touchedIndex);
-                // print(widget.data);
-                widget.setSelectedCategory(
-                    widget.data[touchedIndex].category.categoryPk,
-                    widget.data[touchedIndex].category);
-              } else if (event.runtimeType == FlTapDownEvent) {
-                touchedIndex = -1;
-                widget.setSelectedCategory("-1", null);
-              } else if (event.runtimeType == FlLongPressMoveUpdate) {
-                touchedIndex =
-                    pieTouchResponse.touchedSection!.touchedSectionIndex;
-                widget.setSelectedCategory(
-                    widget.data[touchedIndex].category.categoryPk,
-                    widget.data[touchedIndex].category);
-              }
-            });
-          }),
-          borderData: FlBorderData(
-            show: false,
+      delay: Duration.zero,
+      duration: transition,
+      curve: Curves.easeOutCubic,
+      child: RepaintBoundary(
+        child: PieChart(
+          PieChartData(
+            startDegreeOffset: -45,
+            pieTouchData: PieTouchData(touchCallback: _handleTouch),
+            borderData: FlBorderData(
+              show: false,
+            ),
+            sectionsSpace: 0,
+            centerSpaceRadius: 0,
+            sections: showingSections(),
           ),
-          sectionsSpace: 0,
-          centerSpaceRadius: 0,
-          sections: showingSections(),
+          swapAnimationDuration: transition,
+          swapAnimationCurve:
+              reduceMotion ? Curves.linear : Curves.easeOutCubic,
         ),
-        swapAnimationDuration: Duration(milliseconds: 1300),
-        swapAnimationCurve: ElasticOutCurve(0.6),
       ),
     );
   }
@@ -284,9 +266,9 @@ class PieChartDisplayState extends State<PieChartDisplay> {
                   : 136.0;
       final double widgetScale = isTouched ? 1.3 : 1.0;
       bool isTouchingSameColorSection = false;
-      if (nullIfIndexOutOfRange(widget.data, i - 1)?.category?.colour ==
+      if (nullIfIndexOutOfRange(widget.data, i - 1)?.category.colour ==
               widget.data[i].category.colour ||
-          nullIfIndexOutOfRange(widget.data, i + 1)?.category?.colour ==
+          nullIfIndexOutOfRange(widget.data, i + 1)?.category.colour ==
               widget.data[i].category.colour) {
         isTouchingSameColorSection = true;
       }
@@ -314,7 +296,6 @@ class PieChartDisplayState extends State<PieChartDisplay> {
         radius: radius,
         badgeWidget: _Badge(
           totalPercentAccumulated: totalPercentAccumulated,
-          showLabels: i < showLabels,
           scale: widgetScale,
           color: color,
           iconName: widget.data[i].category.iconName ?? "",
@@ -338,7 +319,6 @@ class _Badge extends StatelessWidget {
   final String? emojiIconName;
   final double percent;
   final bool isTouched;
-  final bool showLabels;
   final Color categoryColor;
   final double totalPercentAccumulated;
 
@@ -350,23 +330,24 @@ class _Badge extends StatelessWidget {
     required this.emojiIconName,
     required this.percent,
     required this.isTouched,
-    required this.showLabels,
     required this.categoryColor,
     required this.totalPercentAccumulated,
   }) : super(key: key);
 
   @override
   Widget build(BuildContext context) {
+    final bool reduceMotion = appStateSettings["batterySaver"] == true ||
+        (MediaQuery.maybeOf(context)?.disableAnimations ?? false);
+    final Duration badgeDuration =
+        reduceMotion ? Duration.zero : const Duration(milliseconds: 400);
     bool showIcon = percent.abs() < 5;
     return AnimatedScale(
-      curve: showIcon ? Curves.easeInOutCubicEmphasized : ElasticOutCurve(0.6),
-      duration:
-          showIcon ? Duration(milliseconds: 700) : Duration(milliseconds: 1300),
-      scale: showIcon && isTouched == false
-          ? 0
-          : (showLabels || isTouched ? (showIcon ? 1 : scale) : 0),
+      curve: Curves.easeOutCubic,
+      duration: badgeDuration,
+      scale: showIcon ? (isTouched ? 1.0 : 0.0) : scale,
       child: AnimatedSwitcher(
-        duration: Duration(milliseconds: 500),
+        duration:
+            reduceMotion ? Duration.zero : const Duration(milliseconds: 300),
         child: Container(
           key: ValueKey(iconName),
           height: 45,
@@ -381,7 +362,9 @@ class _Badge extends StatelessWidget {
             alignment: AlignmentDirectional.center,
             children: [
               AnimatedOpacity(
-                duration: Duration(milliseconds: 200),
+                duration: reduceMotion
+                    ? Duration.zero
+                    : const Duration(milliseconds: 200),
                 opacity: this.scale == 1 ? 0 : 1,
                 child: Center(
                   child: Transform.translate(
@@ -413,7 +396,7 @@ class _Badge extends StatelessWidget {
                               textAlign: TextAlign.center,
                             ),
                             data: MediaQuery.of(context)
-                                .copyWith(textScaleFactor: 1.0),
+                                .copyWith(textScaler: TextScaler.linear(1.0)),
                           ),
                         ),
                       ),

@@ -75,7 +75,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin {
   late ScrollController _scrollController;
   late AnimationController _animationControllerHeader;
   late AnimationController _animationControllerHeader2;
-  int selectedSlidingSelector = 1;
+  final _selection = ValueNotifier<int>(1);
 
   void initState() {
     super.initState();
@@ -100,6 +100,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin {
   void dispose() {
     _animationControllerHeader.dispose();
     _animationControllerHeader2.dispose();
+    _selection.dispose();
     _scrollController.dispose();
     super.dispose();
   }
@@ -132,6 +133,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin {
         homePageStateKey.currentState?.refreshState();
       },
       child: SlidingSelectorIncomeExpense(
+          initialIndex: _selection.value - 1,
           options: appStateSettings[
                       "homePageTransactionsListIncomeAndExpenseOnly"] ==
                   true
@@ -139,9 +141,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin {
               : ["all", "outgoing", "incoming"],
           useHorizontalPaddingConstrained: false,
           onSelected: (index) {
-            setState(() {
-              selectedSlidingSelector = index;
-            });
+            _selection.value = index;
           }),
     );
     Widget? homePageTransactionsList =
@@ -153,8 +153,11 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin {
                 children: [
                   slidingSelector,
                   SizedBox(height: 8),
-                  HomeTransactions(
-                      selectedSlidingSelector: selectedSlidingSelector),
+                  ValueListenableBuilder<int>(
+                    valueListenable: _selection,
+                    builder: (_, index, __) =>
+                        HomeTransactions(selectedSlidingSelector: index),
+                  ),
                   SizedBox(height: 7),
                   Center(
                     child: ViewAllTransactionsButton(),
@@ -207,7 +210,11 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin {
               ? HomePageObjectives(objectiveType: ObjectiveType.loan)
               : null,
       "spendingGraph": isHomeScreenSectionEnabled(context, "showSpendingGraph")
-          ? HomePageLineGraph(selectedSlidingSelector: selectedSlidingSelector)
+          ? ValueListenableBuilder<int>(
+              valueListenable: _selection,
+              builder: (_, index, __) =>
+                  HomePageLineGraph(selectedSlidingSelector: index),
+            )
           : null,
       "pieChart": isHomeScreenSectionEnabled(context, "showPieChart")
           ? HomePagePieChart()
@@ -418,7 +425,9 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin {
 }
 
 class HomePageRatingBox extends StatefulWidget {
-  const HomePageRatingBox({super.key});
+  const HomePageRatingBox({this.localOnlyAndroidOverride, super.key});
+
+  final bool? localOnlyAndroidOverride;
 
   @override
   State<HomePageRatingBox> createState() => _HomePageRatingBoxState();
@@ -427,9 +436,13 @@ class HomePageRatingBox extends StatefulWidget {
 class _HomePageRatingBoxState extends State<HomePageRatingBox> {
   bool hidden = true;
 
+  bool get _enabled => onlineUiEnabled(
+      localOnlyAndroidOverride: widget.localOnlyAndroidOverride);
+
   @override
   void initState() {
-    if ((appStateSettings["numLogins"] + 1) % 13 == 0 &&
+    if (_enabled &&
+        (appStateSettings["numLogins"] + 1) % 13 == 0 &&
         appStateSettings["dismissedStoreRating"] != true &&
         appStateSettings["openedStoreRating"] != true) {
       setState(() {
@@ -447,6 +460,7 @@ class _HomePageRatingBoxState extends State<HomePageRatingBox> {
   }
 
   open() {
+    if (!_enabled) return;
     setState(() {
       hidden = true;
     });
@@ -458,7 +472,7 @@ class _HomePageRatingBoxState extends State<HomePageRatingBox> {
 
   @override
   Widget build(BuildContext context) {
-    if (kIsWeb) return SizedBox.shrink();
+    if (kIsWeb || !_enabled) return SizedBox.shrink();
     return AnimatedSizeSwitcher(
       child: hidden
           ? Container(
@@ -508,6 +522,8 @@ class _HomePageRatingBoxState extends State<HomePageRatingBox> {
                             "from-homepage-stars",
                             "rating",
                             selectedStars: i,
+                            localOnlyAndroidOverride:
+                                widget.localOnlyAndroidOverride,
                           );
                           hide();
                         }

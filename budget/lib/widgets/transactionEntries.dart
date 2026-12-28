@@ -174,9 +174,71 @@ class _TransactionEntriesState extends State<TransactionEntries> {
     );
   }
 
+  bool get _usesSliverRenderType =>
+      widget.renderType == TransactionEntriesRenderType.slivers ||
+      widget.renderType ==
+          TransactionEntriesRenderType.implicitlyAnimatedSlivers ||
+      widget.renderType == TransactionEntriesRenderType.sliversNotSticky;
+
+  void _clearSelectableTransactionIds() {
+    globalTransactionsListedOnPageID.remove(widget.listID ?? "");
+  }
+
+  Widget _wrapForRenderType(Widget child) {
+    if (_usesSliverRenderType) {
+      return SliverToBoxAdapter(child: child);
+    }
+    return child;
+  }
+
+  void _retryTransactionLoad() {
+    if (!mounted) return;
+    setState(() {});
+  }
+
+  Widget _buildLoadError() {
+    return Padding(
+      key: const Key('transaction-entries-error'),
+      padding: widget.noResultsPadding ??
+          EdgeInsetsDirectional.only(
+            top: MediaQuery.sizeOf(context).height * 0.4 > 400 ? 100 : 35,
+            end: 30,
+            start: 30,
+          ),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.error_outline_rounded,
+              size: 40,
+              color: Theme.of(context).colorScheme.primary.withOpacity(0.6),
+            ),
+            const SizedBox(height: 16),
+            TextFont(
+              text: "transactions-load-error".tr(),
+              fontSize: 15,
+              textAlign: TextAlign.center,
+              maxLines: 4,
+              textColor: getColor(context, "textLight"),
+            ),
+            const SizedBox(height: 8),
+            TextButton.icon(
+              key: const Key('transaction-entries-retry'),
+              onPressed: _retryTransactionLoad,
+              icon: const Icon(Icons.refresh_rounded, size: 18),
+              label: Text("retry".tr()),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget transactionEntryListBuilder(double? initialNetValue) {
-    return StreamBuilder<List<TransactionWithCategory>>(
-      stream: database.getTransactionCategoryWithDay(
+    final Stream<List<TransactionWithCategory>> transactionStream;
+    try {
+      transactionStream = database.getTransactionCategoryWithDay(
         widget.startDay,
         widget.endDay,
         search: widget.search,
@@ -191,8 +253,18 @@ class _TransactionEntriesState extends State<TransactionEntries> {
         searchFilters: widget.searchFilters,
         limit: widget.limit,
         budget: widget.budget,
-      ),
+      );
+    } catch (_) {
+      _clearSelectableTransactionIds();
+      return _wrapForRenderType(_buildLoadError());
+    }
+    return StreamBuilder<List<TransactionWithCategory>>(
+      stream: transactionStream,
       builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          _clearSelectableTransactionIds();
+          return _wrapForRenderType(_buildLoadError());
+        }
         if (snapshot.data != null && snapshot.hasData) {
           List<TransactionWithCategory> data = snapshot.data ?? [];
           int totalNumberTransactionsAll = data.length;
@@ -695,13 +767,10 @@ class _TransactionEntriesState extends State<TransactionEntries> {
   Widget build(BuildContext context) {
     if (appStateSettings["netSpendingDayTotal"] == false)
       return transactionEntryListBuilder(null);
-    return StreamBuilder<double?>(
-      // Use a reference point and subtract the totals of the transactions from this reference point to
-      // get the net at that point in time
-      //
-      // Ideally we refactor all the queries so they only rely on the search filters!
-
-      stream: database.watchTotalNetBeforeStartDateTransactionCategoryWithDay(
+    final Stream<double?> netTotalStream;
+    try {
+      netTotalStream =
+          database.watchTotalNetBeforeStartDateTransactionCategoryWithDay(
         end: widget.endDay == null &&
                 widget.searchFilters?.dateTimeRange?.end == null
             ? null
@@ -725,18 +794,25 @@ class _TransactionEntriesState extends State<TransactionEntries> {
         searchFilters: widget.searchFilters,
         limit: widget.limit,
         budget: widget.budget,
-      ),
+      );
+    } catch (_) {
+      _clearSelectableTransactionIds();
+      return _wrapForRenderType(_buildLoadError());
+    }
+    return StreamBuilder<double?>(
+      // Use a reference point and subtract the totals of the transactions from this reference point to
+      // get the net at that point in time
+      //
+      // Ideally we refactor all the queries so they only rely on the search filters!
+      stream: netTotalStream,
       builder: (context, snapshotNetTotal) {
-        if (snapshotNetTotal.hasData == false) if (widget.renderType ==
-                TransactionEntriesRenderType.slivers ||
-            widget.renderType ==
-                TransactionEntriesRenderType.implicitlyAnimatedSlivers ||
-            widget.renderType == TransactionEntriesRenderType.sliversNotSticky)
-          return SliverToBoxAdapter(
-            child: SizedBox.shrink(),
-          );
-        else
-          return SizedBox.shrink();
+        if (snapshotNetTotal.hasError) {
+          _clearSelectableTransactionIds();
+          return _wrapForRenderType(_buildLoadError());
+        }
+        if (snapshotNetTotal.hasData == false) {
+          return _wrapForRenderType(const SizedBox.shrink());
+        }
         return transactionEntryListBuilder(snapshotNetTotal.data);
       },
     );

@@ -207,10 +207,11 @@ class _SelectCategoryImageState extends State<SelectCategoryImage> {
                   }),
                 )
               : SizedBox.shrink(),
-          Padding(
-            padding: const EdgeInsetsDirectional.only(top: 8.0),
-            child: SuggestIcon(),
-          ),
+          if (onlineUiEnabled())
+            Padding(
+              padding: const EdgeInsetsDirectional.only(top: 8.0),
+              child: SuggestIcon(),
+            ),
         ],
       ),
     );

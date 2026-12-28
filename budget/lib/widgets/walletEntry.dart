@@ -1,3 +1,4 @@
+import 'package:budget/struct/exchangeRate.dart';
 import 'package:budget/database/tables.dart';
 import 'package:budget/functions.dart';
 import 'package:budget/pages/addWalletPage.dart';
@@ -163,7 +164,8 @@ class WalletEntryRow extends StatelessWidget {
                 walletPks: Provider.of<AllWallets>(context)
                     .list
                     .where((wallet) =>
-                        wallet.currency == walletWithDetails.wallet.currency)
+                        currentCurrencyCode(wallet.currency) ==
+                        currentCurrencyCode(walletWithDetails.wallet.currency))
                     .map((e) => e.walletPk)
                     .toList(),
               ),
@@ -237,9 +239,9 @@ class WalletEntryRow extends StatelessWidget {
                               richTextSpan: [
                                 TextSpan(
                                   text: isCurrencyRow
-                                      ? (walletWithDetails.wallet.currency ??
+                                      ? (currentCurrencyCode(walletWithDetails
+                                                  .wallet.currency) ??
                                               "")
-                                          .toString()
                                           .allCaps
                                       : walletWithDetails.wallet.name,
                                   style: TextStyle(

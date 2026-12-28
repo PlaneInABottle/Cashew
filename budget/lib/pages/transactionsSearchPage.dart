@@ -43,7 +43,6 @@ class TransactionsSearchPageState extends State<TransactionsSearchPage>
   }
 
   late AnimationController _animationControllerSearch;
-  final _debouncer = Debouncer(milliseconds: 500);
   late SearchFilters searchFilters;
   TextEditingController searchInputController = new TextEditingController();
 
@@ -60,12 +59,14 @@ class TransactionsSearchPageState extends State<TransactionsSearchPage>
       );
     }
 
+    searchInputController.text = searchFilters.searchQuery ?? "";
     _animationControllerSearch = AnimationController(vsync: this, value: 1);
     super.initState();
   }
 
   @override
   void dispose() {
+    _animationControllerSearch.dispose();
     searchInputController.dispose();
     super.dispose();
   }
@@ -91,6 +92,7 @@ class TransactionsSearchPageState extends State<TransactionsSearchPage>
       ),
     );
     Future.delayed(Duration(milliseconds: 250), () {
+      if (!mounted) return;
       updateSettings(
         "searchTransactionsSetFiltersString",
         searchFilters.getFilterString(),
@@ -143,6 +145,7 @@ class TransactionsSearchPageState extends State<TransactionsSearchPage>
     if (picked != null) {
       if (searchFilters.dateTimeRange != picked.dateTimeRange)
         Future.delayed(Duration(milliseconds: 175), () {
+          if (!mounted) return;
           setState(() {
             searchFilters.dateTimeRange = picked.dateTimeRange;
           });
@@ -168,6 +171,8 @@ class TransactionsSearchPageState extends State<TransactionsSearchPage>
         }
       },
       child: PageFramework(
+        expandedHeight: 56,
+        resizeToAvoidBottomInset: true,
         scrollToTopButton: true,
         scrollToBottomButton: true,
         listID: "TransactionsSearch",
@@ -200,27 +205,13 @@ class TransactionsSearchPageState extends State<TransactionsSearchPage>
                   children: [
                     SizedBox(width: 20),
                     Expanded(
-                      child: TextInput(
+                      child: TransactionSearchInput(
                         controller: searchInputController,
-                        autoFocus: true,
-                        labelText: "search-placeholder".tr(),
-                        icon: appStateSettings["outlinedIcons"]
-                            ? Icons.search_outlined
-                            : Icons.search_rounded,
-                        onSubmitted: (value) {
-                          setState(() {
-                            searchFilters.searchQuery = value;
-                          });
+                        onQuery: (query) {
+                          if (searchFilters.searchQuery != query) {
+                            setState(() => searchFilters.searchQuery = query);
+                          }
                         },
-                        onChanged: (value) {
-                          _debouncer.run(() {
-                            if (searchFilters.searchQuery != value)
-                              setState(() {
-                                searchFilters.searchQuery = value;
-                              });
-                          });
-                        },
-                        padding: EdgeInsetsDirectional.all(0),
                       ),
                     ),
                     SizedBox(width: 7),
@@ -228,56 +219,68 @@ class TransactionsSearchPageState extends State<TransactionsSearchPage>
                       // Wrap in a builder to prevent entire page from reloading with popup
                       return AnimatedSwitcher(
                         duration: Duration(milliseconds: 500),
-                        child: ButtonIcon(
-                          key: ValueKey(
-                            (searchFilters.dateTimeRange == null).toString(),
-                          ),
-                          color: searchFilters.dateTimeRange == null
-                              ? null
-                              : Theme.of(context).colorScheme.tertiaryContainer,
-                          iconColor: searchFilters.dateTimeRange == null
-                              ? null
-                              : Theme.of(context)
-                                  .colorScheme
-                                  .onTertiaryContainer,
-                          onTap: () {
-                            selectDateRange(context);
-                          },
-                          icon: appStateSettings["outlinedIcons"]
-                              ? Icons.calendar_month_outlined
-                              : Icons.calendar_month_rounded,
-                        ),
+                        child: Tooltip(
+                            key: ValueKey(
+                              (searchFilters.dateTimeRange == null).toString(),
+                            ),
+                            message: "date-range".tr(),
+                            child: ButtonIcon(
+                              size: 48,
+                              color: searchFilters.dateTimeRange == null
+                                  ? null
+                                  : Theme.of(context)
+                                      .colorScheme
+                                      .tertiaryContainer,
+                              iconColor: searchFilters.dateTimeRange == null
+                                  ? null
+                                  : Theme.of(context)
+                                      .colorScheme
+                                      .onTertiaryContainer,
+                              onTap: () {
+                                selectDateRange(context);
+                              },
+                              icon: appStateSettings["outlinedIcons"]
+                                  ? Icons.calendar_month_outlined
+                                  : Icons.calendar_month_rounded,
+                            )),
                       );
                     }),
                     SizedBox(width: 7),
                     AnimatedSwitcher(
                       duration: Duration(milliseconds: 500),
-                      child: ButtonIcon(
-                        key: ValueKey(
-                          searchFilters.isClear(
-                            ignoreDateTimeRange: true,
-                            ignoreSearchQuery: true,
+                      child: Tooltip(
+                          key: ValueKey(
+                            searchFilters.isClear(
+                              ignoreDateTimeRange: true,
+                              ignoreSearchQuery: true,
+                            ),
                           ),
-                        ),
-                        color: searchFilters.isClear(
-                          ignoreDateTimeRange: true,
-                          ignoreSearchQuery: true,
-                        )
-                            ? null
-                            : Theme.of(context).colorScheme.tertiaryContainer,
-                        iconColor: searchFilters.isClear(
-                          ignoreDateTimeRange: true,
-                          ignoreSearchQuery: true,
-                        )
-                            ? null
-                            : Theme.of(context).colorScheme.onTertiaryContainer,
-                        onTap: () {
-                          selectFilters(context);
-                        },
-                        icon: appStateSettings["outlinedIcons"]
-                            ? Icons.filter_alt_outlined
-                            : Icons.filter_alt_rounded,
-                      ),
+                          message: "filters".tr(),
+                          child: ButtonIcon(
+                            size: 48,
+                            color: searchFilters.isClear(
+                              ignoreDateTimeRange: true,
+                              ignoreSearchQuery: true,
+                            )
+                                ? null
+                                : Theme.of(context)
+                                    .colorScheme
+                                    .tertiaryContainer,
+                            iconColor: searchFilters.isClear(
+                              ignoreDateTimeRange: true,
+                              ignoreSearchQuery: true,
+                            )
+                                ? null
+                                : Theme.of(context)
+                                    .colorScheme
+                                    .onTertiaryContainer,
+                            onTap: () {
+                              selectFilters(context);
+                            },
+                            icon: appStateSettings["outlinedIcons"]
+                                ? Icons.filter_alt_outlined
+                                : Icons.filter_alt_rounded,
+                          )),
                     ),
                     SizedBox(width: 20),
                   ],
@@ -298,7 +301,6 @@ class TransactionsSearchPageState extends State<TransactionsSearchPage>
                   selectFilters(context);
                 },
                 clearSearchFilters: clearSearchFilters,
-                //openSelectDate: () => selectDateRange(context),
               ),
             ),
           ),
@@ -445,6 +447,65 @@ class AppliedFilterChip extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class TransactionSearchInput extends StatefulWidget {
+  const TransactionSearchInput(
+      {super.key, required this.controller, required this.onQuery});
+
+  final TextEditingController controller;
+  final ValueChanged<String?> onQuery;
+
+  @override
+  State<TransactionSearchInput> createState() => _TransactionSearchInputState();
+}
+
+class _TransactionSearchInputState extends State<TransactionSearchInput> {
+  final _debouncer = Debouncer(milliseconds: 300);
+
+  @override
+  void dispose() {
+    _debouncer.cancel();
+    super.dispose();
+  }
+
+  void submit(String text) {
+    _debouncer.cancel();
+    widget.onQuery(text.isEmpty ? null : text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TextInput(
+      controller: widget.controller,
+      autoFocus: true,
+      labelText: "search-placeholder".tr(),
+      textInputAction: TextInputAction.search,
+      textCapitalization: TextCapitalization.none,
+      trailing: ValueListenableBuilder<TextEditingValue>(
+        valueListenable: widget.controller,
+        builder: (context, value, _) => value.text.isEmpty
+            ? const Icon(Icons.search_rounded, size: 20)
+            : IconButton(
+                tooltip: "clear".tr(),
+                icon: const Icon(Icons.close_rounded, size: 20),
+                onPressed: () {
+                  widget.controller.clear();
+                  submit("");
+                },
+              ),
+      ),
+      onSubmitted: submit,
+      onChanged: (value) {
+        if (value.isEmpty) {
+          submit(value);
+        } else {
+          _debouncer.run(() => submit(widget.controller.text));
+        }
+      },
+      padding: EdgeInsetsDirectional.zero,
     );
   }
 }

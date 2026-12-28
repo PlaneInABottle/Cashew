@@ -1109,7 +1109,7 @@ class _AddTransactionPageState extends State<AddTransactionPage>
       TransferBalancePopup(
         allowEditWallet: true,
         wallet: Provider.of<AllWallets>(context, listen: false)
-            .indexedByPk[appStateSettings["selectedWalletPk"]]!,
+            .indexedByPk[selectedWalletPk],
         showAllEditDetails: true,
         initialAmount: selectedAmount,
         initialDate: selectedDate,
@@ -2153,6 +2153,7 @@ class _AddTransactionPageState extends State<AddTransactionPage>
         return false;
       },
       child: PageFramework(
+        expandedHeight: 56,
         belowAppBarPaddingWhenCenteredTitleSmall: 0,
         resizeToAvoidBottomInset: true,
         title: widget.transaction == null

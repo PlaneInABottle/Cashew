@@ -26,6 +26,8 @@ import 'package:universal_html/html.dart' as html;
 import 'package:budget/struct/settings.dart';
 import 'package:budget/struct/currencyFunctions.dart';
 import 'package:budget/struct/randomConstants.dart';
+import 'package:budget/struct/moneyFormat.dart';
+export 'package:budget/struct/moneyFormat.dart';
 
 extension CapExtension on String {
   String get capitalizeFirst =>
@@ -149,186 +151,6 @@ int countDecimalDigits(String value) {
   }
   print(count);
   return count;
-}
-
-bool hasDecimalPoints(double? value) {
-  if (value == null) return false;
-  String stringValue = value.toString();
-  int dotIndex = stringValue.indexOf('.');
-
-  if (dotIndex != -1) {
-    for (int i = dotIndex + 1; i < stringValue.length; i++) {
-      if (stringValue[i] != '0') {
-        return true;
-      }
-    }
-  }
-
-  return false;
-}
-
-String convertToMoney(AllWallets allWallets, double amount,
-    {String? currencyKey,
-    double? finalNumber,
-    int? decimals,
-    bool? allDecimals,
-    bool? addCurrencyName,
-    bool forceHideCurrencyName = false,
-    bool forceAllDecimals = false,
-    bool forceNonCustomNumberFormat = false,
-    bool forceCustomNumberFormat = false,
-    String? customSymbol,
-    String Function(String)? editFormattedOutput,
-    bool forceCompactNumberFormatter = false,
-    bool forceDefaultNumberFormatter = false,
-    bool forceAbsoluteZero = true,
-    NumberFormat Function(int? decimalDigits, String? locale, String? symbol)?
-        getCustomNumberFormat}) {
-  int numberDecimals = decimals ??
-      allWallets.indexedByPk[appStateSettings["selectedWalletPk"]]?.decimals ??
-      2;
-  numberDecimals = numberDecimals > 2 &&
-          (finalNumber ?? amount).toString().split('.').length > 1
-      ? (finalNumber ?? amount).toString().split('.')[1].length < numberDecimals
-          ? (finalNumber ?? amount).toString().split('.')[1].length
-          : numberDecimals
-      : numberDecimals;
-
-  if (amount == double.infinity || amount == double.negativeInfinity) {
-    return "Infinity";
-  }
-  amount = double.parse(amount.toStringAsFixed(numberDecimals));
-  if (forceAbsoluteZero) amount = absoluteZero(amount);
-  if (finalNumber != null) {
-    finalNumber = double.parse(finalNumber.toStringAsFixed(numberDecimals));
-    if (forceAbsoluteZero) finalNumber = absoluteZero(finalNumber);
-  }
-
-  int? decimalDigits = forceAllDecimals
-      ? decimals
-      : allDecimals == true ||
-              hasDecimalPoints(finalNumber) ||
-              hasDecimalPoints(amount)
-          ? numberDecimals
-          : 0;
-  String? locale = appStateSettings["customNumberFormat"] == true
-      ? "en-US"
-      : Platform.localeName;
-  String? symbol =
-      customSymbol ?? getCurrencyString(allWallets, currencyKey: currencyKey);
-
-  bool useCustomNumberFormat = forceCustomNumberFormat ||
-      (forceNonCustomNumberFormat == false &&
-          appStateSettings["customNumberFormat"] == true);
-
-  final NumberFormat formatter;
-  if (getCustomNumberFormat != null) {
-    formatter = getCustomNumberFormat(
-        decimalDigits, locale, useCustomNumberFormat ? "" : symbol);
-  } else if (forceDefaultNumberFormatter == false &&
-      (forceCompactNumberFormatter ||
-          appStateSettings["shortNumberFormat"] == "compact")) {
-    formatter = NumberFormat.compactCurrency(
-      locale: locale,
-      decimalDigits: decimalDigits,
-      symbol: useCustomNumberFormat ? "" : symbol,
-    );
-    formatter.significantDigitsInUse = false;
-  } else {
-    formatter = NumberFormat.currency(
-      decimalDigits: decimalDigits,
-      locale: locale,
-      symbol: useCustomNumberFormat ? "" : symbol,
-    );
-  }
-
-  // View the entire dictionary of locale formats, through NumberFormat.currency definition
-  // numberFormatSymbols[locale] as NumberSymbols
-
-  // If there is no currency symbol, use the currency code
-  if (forceHideCurrencyName == false &&
-      getCurrencyString(allWallets, currencyKey: currencyKey) == "") {
-    addCurrencyName = true;
-  }
-  String formatOutput = formatter.format(amount).trim();
-  String? currencyName;
-  if (addCurrencyName == true && currencyKey != null) {
-    currencyName = " " + currencyKey.toUpperCase();
-  } else if (addCurrencyName == true) {
-    currencyName = " " +
-        (allWallets.indexedByPk[appStateSettings["selectedWalletPk"]]
-                    ?.currency ??
-                "")
-            .toUpperCase();
-  }
-
-  if (useCustomNumberFormat) {
-    formatOutput = formatOutputWithNewDelimiterAndDecimal(
-      amount: finalNumber ?? amount,
-      currencyName: currencyName,
-      input: formatOutput,
-      delimiter: appStateSettings["numberFormatDelimiter"],
-      decimal: appStateSettings["numberFormatDecimal"],
-      symbol: symbol,
-    );
-  } else if (useCustomNumberFormat == false && currencyName != null) {
-    formatOutput = formatOutput + currencyName;
-  }
-
-  if (editFormattedOutput != null) {
-    return editFormattedOutput(formatOutput);
-  }
-
-  return formatOutput;
-  // if (finalNumber != null &&
-  //     !finalNumber
-  //         .abs()
-  //         .toStringAsFixed(numberDecimals)
-  //         .split(".")[1]
-  //         .startsWith("0" * numberDecimals)) {
-  //   return currency.format(amount);
-  // }
-  // if ((finalNumber != null &&
-  //         finalNumber
-  //             .abs()
-  //             .toStringAsFixed(numberDecimals)
-  //             .split(".")[1]
-  //             .startsWith("0" * numberDecimals)) ||
-  //     formatOutput.substring(formatOutput.length - numberDecimals) ==
-  //         "0" * numberDecimals) {
-  //   // Do not show the zeroes
-  //   return formatOutput.replaceRange(
-  //       formatOutput.length - numberDecimals - 1, formatOutput.length, '');
-  // }
-  // return currency.format(amount);
-}
-
-String formatOutputWithNewDelimiterAndDecimal({
-  required double amount,
-  required String input,
-  required String delimiter,
-  required String decimal,
-  required String symbol,
-  required String? currencyName,
-}) {
-  // Use a placeholder
-  input = input.replaceAll(".", "\uFFFD");
-  input = input.replaceAll(",", delimiter);
-  input = input.replaceAll("\uFFFD", decimal);
-  String negativeSign = "";
-  if (amount < 0) {
-    input = input.replaceRange(0, 1, "");
-    negativeSign = "-";
-  }
-  if (appStateSettings["numberFormatCurrencyFirst"] == false) {
-    return negativeSign +
-        input +
-        (symbol.length > 0 ? "  " : "") +
-        symbol +
-        (currencyName ?? "");
-  } else {
-    return negativeSign + symbol + input + (currencyName ?? "");
-  }
 }
 
 List<String> localizedMonthNames = [];
@@ -689,28 +511,7 @@ String getWordedNumber(
   if (removeTrailingZeroes(value.toStringAsFixed(10)) == "0") {
     return getCurrencyString(allWallets) + "0";
   }
-  return convertToMoney(
-    allWallets,
-    value,
-    forceHideCurrencyName: true,
-    addCurrencyName: false,
-    getCustomNumberFormat: (decimalDigits, locale, currencySymbol) {
-      final NumberFormat formatter = NumberFormat.compactCurrency(
-        locale: locale,
-        decimalDigits: decimalDigits,
-        symbol: currencySymbol,
-      );
-      formatter.significantDigitsInUse = false;
-      formatter.maximumFractionDigits = value.abs() < 1000
-          ? value.abs() < 10
-              ? (decimalDigits ?? 2)
-              : 0
-          : 1;
-      formatter.minimumFractionDigits =
-          value.abs() < 10 ? (decimalDigits ?? 2) : 0;
-      return formatter;
-    },
-  );
+  return formatChartAmount(allWallets, value);
 }
 
 double getPercentBetweenDates(DateTimeRange timeRange, DateTime currentTime) {
@@ -1337,6 +1138,9 @@ double? getAmountFromString(String inputString) {
 bool get localOnlyAndroid =>
     getPlatform(ignoreEmulation: true) == PlatformOS.isAndroid;
 
+bool onlineUiEnabled({bool? localOnlyAndroidOverride}) =>
+    !(localOnlyAndroidOverride ?? localOnlyAndroid);
+
 enum PlatformOS {
   isIOS,
   isAndroid,
@@ -1395,11 +1199,6 @@ Future<bool> setHighRefreshRate() async {
   return false;
 }
 
-double absoluteZero(double number) {
-  if (number == -0) return number.abs();
-  return number;
-}
-
 double? absoluteZeroNull(double? number) {
   if (number == null) return null;
   if (number == -0) return number.abs();
@@ -1414,26 +1213,6 @@ double removeNaNAndInfinity(double number) {
 String absoluteZeroString(String number) {
   if (number == "-0") return "0";
   return number;
-}
-
-// Will only include the currency if the user has wallets of different currencies
-// e.g. Wallet (USD)
-String getWalletStringName(AllWallets allWallets, TransactionWallet? wallet) {
-  if (wallet == null) return "";
-  if (wallet.name == wallet.currency.toString().toUpperCase()) {
-    return wallet.currency.toString().toUpperCase();
-  } else {
-    bool showCurrencyLabel = appStateSettings["showCurrencyLabel"] == true &&
-        allWallets.allContainSameCurrency() == false;
-    if (showCurrencyLabel) {
-      return wallet.name +
-          " (" +
-          wallet.currency.toString().toUpperCase() +
-          ")";
-    } else {
-      return wallet.name;
-    }
-  }
 }
 
 String addAmountToString(String string, int amount,

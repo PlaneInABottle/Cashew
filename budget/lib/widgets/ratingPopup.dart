@@ -26,19 +26,10 @@ import 'package:budget/widgets/framework/popupFramework.dart';
 
 final InAppReview inAppReview = InAppReview.instance;
 
-bool openRatingPopupCheck(BuildContext context) {
-  // Disable this for now, we have the new in-home page review popup
-  return false;
-  if ((appStateSettings["numLogins"] + 1) % 10 == 0 &&
-      appStateSettings["submittedFeedback"] != true) {
-    openBottomSheet(context, RatingPopup(), fullSnap: true);
-    return true;
-  }
-  return false;
-}
-
 class RatingPopup extends StatefulWidget {
-  const RatingPopup({super.key});
+  const RatingPopup({this.localOnlyAndroidOverride, super.key});
+
+  final bool? localOnlyAndroidOverride;
 
   @override
   State<RatingPopup> createState() => _RatingPopupState();
@@ -57,6 +48,10 @@ class _RatingPopupState extends State<RatingPopup> {
 
   @override
   Widget build(BuildContext context) {
+    if (!onlineUiEnabled(
+        localOnlyAndroidOverride: widget.localOnlyAndroidOverride)) {
+      return SizedBox.shrink();
+    }
     return PopupFramework(
       title: "rate-app".tr(namedArgs: {"app": globalAppName}),
       subtitle: "rate-app-subtitle".tr(namedArgs: {"app": globalAppName}),
@@ -191,6 +186,7 @@ class _RatingPopupState extends State<RatingPopup> {
                 "rating",
                 feedbackEmail: _feedbackControllerEmail.text,
                 selectedStars: selectedStars,
+                localOnlyAndroidOverride: widget.localOnlyAndroidOverride,
               );
             },
             disabled: selectedStars == null,
@@ -202,7 +198,12 @@ class _RatingPopupState extends State<RatingPopup> {
 }
 
 Future<bool> shareFeedback(String feedbackText, String feedbackType,
-    {String? feedbackEmail, int? selectedStars}) async {
+    {String? feedbackEmail,
+    int? selectedStars,
+    bool? localOnlyAndroidOverride}) async {
+  if (!onlineUiEnabled(localOnlyAndroidOverride: localOnlyAndroidOverride)) {
+    return false;
+  }
   loadingIndeterminateKey.currentState?.setVisibility(true);
   bool error = false;
 
@@ -230,8 +231,7 @@ Future<bool> shareFeedback(String feedbackText, String feedbackType,
       "appVersion": getVersionString(),
     };
 
-    DocumentReference feedbackCreatedOnCloud =
-        await db.collection("feedback").add(feedbackEntry);
+    await db.collection("feedback").add(feedbackEntry);
 
     openSnackbar(SnackbarMessage(
         title: "feedback-shared".tr(),

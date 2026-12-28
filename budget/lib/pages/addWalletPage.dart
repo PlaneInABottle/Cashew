@@ -6,6 +6,7 @@ import 'package:budget/pages/settingsPage.dart';
 import 'package:budget/struct/currencyFunctions.dart';
 import 'package:budget/struct/databaseGlobal.dart';
 import 'package:budget/struct/settings.dart';
+import 'package:budget/struct/transferBalance.dart';
 import 'package:budget/widgets/animatedExpanded.dart';
 import 'package:budget/widgets/button.dart';
 import 'package:budget/widgets/dropdownSelect.dart';
@@ -1056,7 +1057,9 @@ class TransferBalancePopup extends StatefulWidget {
 
 class _TransferBalancePopupState extends State<TransferBalancePopup> {
   DateTime dateInitialized = DateTime.now();
-  late double enteredAmount = widget.initialAmount ?? 0;
+  late double enteredAmount = widget.initialIsNegative == true
+      ? -(widget.initialAmount ?? 0).abs()
+      : (widget.initialAmount ?? 0).abs();
   late bool isNegative = widget.initialIsNegative ?? false;
   late TransactionWallet? walletFrom = widget.wallet;
   TransactionWallet? walletTo;
@@ -1066,14 +1069,13 @@ class _TransferBalancePopupState extends State<TransferBalancePopup> {
       : null;
   late DateTime? selectedDateTime = widget.initialDate ?? null;
   late String selectedTitle = widget.initialTitle ?? "";
-  late TransactionWallet? walletForCurrency =
+  late TransactionWallet? walletForCurrency = widget.wallet ??
       Provider.of<AllWallets>(context, listen: false)
-                  .indexedByPk[appStateSettings["selectedWalletPk"]]
-                  ?.currency ==
-              widget.wallet?.currency
-          ? widget.wallet
-          : Provider.of<AllWallets>(context, listen: false)
-              .indexedByPk[appStateSettings["selectedWalletPk"]];
+          .indexedByPk[appStateSettings["selectedWalletPk"]];
+  bool _isSubmitting = false;
+
+  TransactionWallet? get _inputWallet =>
+      walletForCurrency ?? widget.wallet ?? walletFrom;
 
   // double transferFee = 0;
 
@@ -1082,9 +1084,12 @@ class _TransferBalancePopupState extends State<TransferBalancePopup> {
     super.initState();
     Future.delayed(Duration.zero, () async {
       if (widget.wallet == null) {
-        walletFrom = await database
+        final loadedWallet = await database
             .getWalletInstance(appStateSettings["selectedWalletPk"]);
-        setState(() {});
+        if (!mounted) return;
+        setState(() {
+          walletFrom = loadedWallet;
+        });
       }
     });
   }
@@ -1130,6 +1135,7 @@ class _TransferBalancePopupState extends State<TransferBalancePopup> {
               selectedWallet: wallet,
               allowEditWallet: widget.allowEditWallet,
             );
+            if (!mounted) return;
             if (result is TransactionWallet) {
               onSelected(result);
             }
@@ -1140,117 +1146,147 @@ class _TransferBalancePopupState extends State<TransferBalancePopup> {
   }
 
   Future<void> transferBalance() async {
-    AllWallets allWallets = Provider.of<AllWallets>(context, listen: false);
+    if (_isSubmitting) return;
+    _isSubmitting = true;
+    try {
+      final AllWallets allWallets =
+          Provider.of<AllWallets>(context, listen: false);
 
-    // Convert the entered amount to the primary currency, then create transactions
-    if (walletForCurrency != null) {
-      enteredAmount = enteredAmount *
-          amountRatioToPrimaryCurrencyGivenPk(
-              allWallets, walletForCurrency!.walletPk);
-    }
-
-    TransactionWallet walletFrom = this.walletFrom ??
-        Provider.of<AllWallets>(context, listen: false)
-            .indexedByPk[appStateSettings["selectedWalletPk"]]!;
-    if (walletTo == null) {
-      dynamic result = await selectWalletPopup(
-        context,
-        selectedWallet: walletTo,
-        allowEditWallet: widget.allowEditWallet,
-      );
-      if (result is TransactionWallet) {
-        setState(() {
-          walletTo = result;
-        });
+      if (walletTo == null) {
+        dynamic result = await selectWalletPopup(
+          context,
+          selectedWallet: walletTo,
+          allowEditWallet: widget.allowEditWallet,
+        );
+        if (!mounted) return;
+        if (result is TransactionWallet) {
+          setState(() {
+            walletTo = result;
+          });
+        }
+        return;
       }
-      return;
-    }
 
-    if (walletFrom.walletPk == walletTo?.walletPk) {
-      openSnackbar(
-        SnackbarMessage(
-          icon: appStateSettings["outlinedIcons"]
-              ? Icons.warning_outlined
-              : Icons.warning_rounded,
-          title: "same-accounts".tr(),
-          description: "select-2-different-accounts".tr(),
-        ),
+      final TransactionWallet? walletFromResolved = walletFrom ??
+          allWallets.indexedByPk[appStateSettings["selectedWalletPk"]];
+      if (walletFromResolved == null) {
+        openSnackbar(
+          SnackbarMessage(
+            icon: appStateSettings["outlinedIcons"]
+                ? Icons.warning_outlined
+                : Icons.warning_rounded,
+            title: "an-error-occured".tr(),
+          ),
+        );
+        return;
+      }
+      final TransactionWallet walletToResolved = walletTo!;
+
+      if (walletFromResolved.walletPk == walletToResolved.walletPk) {
+        openSnackbar(
+          SnackbarMessage(
+            icon: appStateSettings["outlinedIcons"]
+                ? Icons.warning_outlined
+                : Icons.warning_rounded,
+            title: "same-accounts".tr(),
+            description: "select-2-different-accounts".tr(),
+          ),
+        );
+        return;
+      }
+
+      final TransactionWallet? inputWallet = _inputWallet ?? walletFromResolved;
+      final double signedAmount =
+          isNegative ? -enteredAmount.abs() : enteredAmount.abs();
+      final TransferBalancePlanResult planResult = planTransferBalanceAmounts(
+        enteredAmount: signedAmount,
+        inputCurrency: inputWallet?.currency,
+        fromCurrency: walletFromResolved.currency,
+        toCurrency: walletToResolved.currency,
+        settings: appStateSettings,
       );
-      return;
-    }
+      if (!planResult.isSuccess) {
+        final bool isRateError =
+            planResult.error == TransferBalancePlanError.missingExchangeRate;
+        openSnackbar(
+          SnackbarMessage(
+            icon: appStateSettings["outlinedIcons"]
+                ? Icons.warning_outlined
+                : Icons.warning_rounded,
+            title: (isRateError ? "fx-no-rate" : "an-error-occured").tr(),
+            description: isRateError
+                ? "select-an-entry-to-set-custom-exchange-rate".tr()
+                : null,
+          ),
+        );
+        return;
+      }
+      final TransferBalanceAmounts amounts = planResult.amounts!;
 
-    String transferString = getWalletStringName(allWallets, walletFrom) +
-        (isNegative ? " ← " : " → ") +
-        getWalletStringName(allWallets, walletTo);
-
-    String note = "transferred-balance".tr() + "\n" + transferString;
-
-    // Want these times to be the same so we know the pairing of balance corrections
-    DateTime selectedDateTimeSetToNow = selectedDateTime ?? DateTime.now();
-
-    String? transactionPk = await createCorrectionTransaction(
-      enteredAmount *
-          getAmountRatioWalletTransferTo(allWallets, walletTo!.walletPk),
-      walletTo!,
-      note: note,
-      dateTime: selectedDateTimeSetToNow.add(Duration(seconds: 1)),
-      title: selectedTitle == ""
-          ? (allWallets.indexedByPk[walletTo!.walletPk]!.name +
+      final String transferString =
+          getWalletStringName(allWallets, walletFromResolved) +
+              (isNegative ? " ← " : " → ") +
+              getWalletStringName(allWallets, walletToResolved);
+      final String note = "transferred-balance".tr() + "\n" + transferString;
+      final DateTime selectedDateTimeSetToNow =
+          selectedDateTime ?? DateTime.now();
+      final String rightTitle = selectedTitle == ""
+          ? (walletToResolved.name +
               " " +
               (isNegative ? "transfer-out".tr() : "transfer-in".tr()))
-          : selectedTitle,
-    );
-
-    await createCorrectionTransaction(
-      objectiveLoanPk: widget.initialObjectiveLoanPk,
-      pairedTransactionFk: transactionPk,
-      enteredAmount *
-          getAmountRatioWalletTransferFrom(allWallets, walletFrom.walletPk),
-      walletFrom,
-      note: note,
-      dateTime: selectedDateTimeSetToNow,
-      title: selectedTitle == ""
-          ? (allWallets.indexedByPk[walletFrom.walletPk]!.name +
+          : selectedTitle;
+      final String leftTitle = selectedTitle == ""
+          ? (walletFromResolved.name +
               " " +
               (isNegative == false ? "transfer-out".tr() : "transfer-in".tr()))
-          : selectedTitle,
-    );
-    // Deal with transfer fee
-    // if (transferFee != 0) {
-    //   String transferFeeNote = "transfer-fee".tr() +
-    //       "\n" +
-    //       "from".tr().capitalizeFirst +
-    //       " " +
-    //       walletFrom.name;
-    //   await createCorrectionTransaction(
-    //     (transferFee *
-    //                 getAmountRatioWalletTransferFrom(
-    //                     allWallets, walletFrom.walletPk))
-    //             .abs() *
-    //         -1,
-    //     walletFrom,
-    //     note: transferFeeNote,
-    //     // Subtract 2 seconds so it's not in close proximity to the other paired balance correction
-    //     // This is because getCloselyRelatedBalanceCorrectionTransaction relies on the time...
-    //     dateTime: selectedDateTimeSetToNow
-    //         .subtract(Duration(seconds: 2)),
-    //     title: selectedTitle == ""
-    //         ? "transfer-fee".tr()
-    //         : selectedTitle,
-    //   );
-    // }
+          : selectedTitle;
 
-    openSnackbar(
-      SnackbarMessage(
-        title: "transferred-balance".tr(),
-        description: transferString,
-        icon: appStateSettings["outlinedIcons"]
-            ? Icons.compare_arrows_outlined
-            : Icons.compare_arrows_rounded,
-      ),
-    );
-    savingHapticFeedback();
-    popRoute(context, true);
+      final TransferBalanceTransactionPlan transactionPlan =
+          TransferBalanceTransactionPlan(
+        leftWallet: walletFromResolved,
+        rightWallet: walletToResolved,
+        amounts: amounts,
+        leftTitle: leftTitle,
+        rightTitle: rightTitle,
+        note: note,
+        dateTime: selectedDateTimeSetToNow,
+        objectiveLoanPk: widget.initialObjectiveLoanPk,
+      );
+      try {
+        await database.createTransferBalanceTransactions(
+          transactionPlan.buildRightTransaction(),
+          transactionPlan.buildLeftTransaction(),
+          balanceCorrectionCategoryName:
+              "default-category-account-amount-balancing".tr(),
+        );
+      } catch (e) {
+        if (!mounted) return;
+        openSnackbar(
+          SnackbarMessage(
+            icon: appStateSettings["outlinedIcons"]
+                ? Icons.warning_outlined
+                : Icons.warning_rounded,
+            title: "an-error-occured".tr(),
+          ),
+        );
+        return;
+      }
+      if (!mounted) return;
+
+      openSnackbar(
+        SnackbarMessage(
+          title: "transferred-balance".tr(),
+          description: transferString,
+          icon: appStateSettings["outlinedIcons"]
+              ? Icons.compare_arrows_outlined
+              : Icons.compare_arrows_rounded,
+        ),
+      );
+      savingHapticFeedback();
+      popRoute(context, true);
+    } finally {
+      _isSubmitting = false;
+    }
   }
 
   @override
@@ -1427,6 +1463,7 @@ class _TransferBalancePopupState extends State<TransferBalancePopup> {
                               allowEditWallet: false,
                               currencyOnly: true,
                             );
+                            if (!mounted) return;
                             if (result is TransactionWallet)
                               setState(() {
                                 walletForCurrency = result;
@@ -1439,7 +1476,7 @@ class _TransferBalancePopupState extends State<TransferBalancePopup> {
                         clipBehavior: Clip.none,
                         child: TextFont(
                           key: ValueKey(enteredAmount.toString() +
-                              (walletForCurrency?.currency ?? "")),
+                              (_inputWallet?.currency ?? "")),
                           autoSizeText: true,
                           maxLines: 1,
                           minFontSize: 16,
@@ -1448,7 +1485,7 @@ class _TransferBalancePopupState extends State<TransferBalancePopup> {
                             enteredAmount
                                 .abs(), //We flip the arrow instead of showing negative
                             addCurrencyName: true,
-                            currencyKey: walletForCurrency?.currency ?? null,
+                            currencyKey: _inputWallet?.currency ?? null,
                           ),
                           textAlign: TextAlign.center,
                           fontSize: 30,

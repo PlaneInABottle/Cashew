@@ -1226,5 +1226,7 @@
   "local-google-info": "Google ile giriş desteklenmiyor. Yerel yedekleri kullan.",
   "startup-failed": "Cashew verilerini açamadı. Uygulamayı yeniden başlat. Sorun sürerse uygulamayı kaldırma veya verilerini silme.",
   "backup-incompatible": "Bu yedek geçersiz veya Cashew’in bu sürümüyle uyumsuz. Mevcut verilerin değiştirilmedi.",
-  "backup-restore-failed": "Cashew geri yüklemeyi tamamlayamadı. Yedeğini sakla ve cihazdaki boş alanı kontrol et."
+  "backup-restore-failed": "Cashew geri yüklemeyi tamamlayamadı. Yedeğini sakla ve cihazdaki boş alanı kontrol et.",
+  "transactions-load-error": "İşlemler yüklenemedi. Lütfen tekrar dene.",
+  "retry": "Tekrar dene"
 }

@@ -611,8 +611,9 @@ class AllWallets {
     if (list.isEmpty) {
       return false;
     }
-    final String? firstCurrency = list.first.currency;
-    return list.every((wallet) => wallet.currency == firstCurrency);
+    final firstCurrency = currentCurrencyCode(list.first.currency);
+    return list.every(
+        (wallet) => currentCurrencyCode(wallet.currency) == firstCurrency);
   }
 
   bool containsMultipleAccountsWithSameCurrency() {
@@ -620,18 +621,11 @@ class AllWallets {
       return false;
     }
 
-    final Set<String> uniqueCurrencies = {};
-
-    for (TransactionWallet wallet in list) {
-      final String? currency = wallet.currency;
-
-      if (uniqueCurrencies.contains(currency)) {
-        return true;
-      } else {
-        uniqueCurrencies.add(currency!);
-      }
+    final uniqueCurrencies = <String>{};
+    for (final wallet in list) {
+      final currency = currentCurrencyCode(wallet.currency);
+      if (currency != null && !uniqueCurrencies.add(currency)) return true;
     }
-
     return false;
   }
 }
@@ -2478,7 +2472,15 @@ class FinanceDatabase extends _$FinanceDatabase {
       //             : homePageWidgetDisplay == HomePageWidgetDisplay.WalletList
       //                 ? "WalletsList"
       //                 : ""))
-      ..groupBy(mergeLikeCurrencies ? [wallets.currency] : [wallets.walletPk])
+      ..groupBy([
+        if (mergeLikeCurrencies)
+          wallets.currency.caseMatch<String>(
+            when: {const Constant('trl'): const Constant('try')},
+            orElse: wallets.currency,
+          )
+        else
+          wallets.walletPk,
+      ])
       ..addColumns([totalCount, totalSpent]);
 
     return query.watch().map((rows) => rows.map((row) {
@@ -3692,6 +3694,66 @@ class FinanceDatabase extends _$FinanceDatabase {
       companionToInsert,
       onConflict: DoUpdate((_) => companionToUpdate),
     );
+  }
+
+  Future<void> _ensureTransferBalanceCategory(String name) async {
+    final existing = await getCategoryInstanceOrNull("0");
+    if (existing != null) return;
+    final count = (await getTotalCountOfCategories())[0] ?? 0;
+    await createOrUpdateCategory(
+      TransactionCategory(
+        categoryPk: "0",
+        name: name,
+        colour: null,
+        iconName: "charts.png",
+        dateCreated: DateTime.now(),
+        dateTimeModified: null,
+        order: count,
+        income: false,
+      ),
+      insert: false,
+      updateSharedEntry: false,
+    );
+  }
+
+  // Inserts the destination (right) row first, then the source (left) row
+  // pointing at it, in one Drift transaction. Throwing rolls both rows back.
+  Future<List<Transaction>> createTransferBalanceTransactions(
+    Transaction rightTransaction,
+    Transaction leftTransaction, {
+    String balanceCorrectionCategoryName =
+        "default-category-account-amount-balancing",
+  }) {
+    return transaction(() async {
+      await _ensureTransferBalanceCategory(balanceCorrectionCategoryName);
+      final rightRowId = await createOrUpdateTransaction(
+        insert: true,
+        updateSharedEntry: false,
+        rightTransaction.copyWith(pairedTransactionFk: const Value(null)),
+      );
+      if (rightRowId == null) {
+        throw StateError("Failed to insert transfer destination transaction");
+      }
+      final right = await getTransactionFromRowId(rightRowId);
+      if (right.transactionPk.isEmpty) {
+        throw StateError("Transfer destination transaction has no primary key");
+      }
+      final leftRowId = await createOrUpdateTransaction(
+        insert: true,
+        updateSharedEntry: false,
+        leftTransaction.copyWith(
+          pairedTransactionFk: Value(right.transactionPk),
+        ),
+      );
+      if (leftRowId == null) {
+        throw StateError("Failed to insert transfer source transaction");
+      }
+      final left = await getTransactionFromRowId(leftRowId);
+      if (left.pairedTransactionFk != right.transactionPk) {
+        throw StateError("Transfer source transaction is not paired");
+      }
+      return [right, left];
+    });
   }
 
   // ************************************************************
@@ -6504,14 +6566,19 @@ class FinanceDatabase extends _$FinanceDatabase {
       tbl, List<String>? categoryFks, List<String>? categoryFksExclude) {
     if ((categoryFks ?? []).length <= 0) categoryFks = null;
     if ((categoryFksExclude ?? []).length <= 0) categoryFksExclude = null;
-    return categoryFks == null && categoryFksExclude == null
-        ? tbl.categoryFk.isNotNull()
-        : categoryFks != null && categoryFksExclude == null
-            ? tbl.categoryFk.isIn(categoryFks)
-            : categoryFks == null && categoryFksExclude != null
-                ? tbl.categoryFk.isNotIn(categoryFksExclude)
-                : tbl.categoryFk.isIn(categoryFks ?? []) &
-                    tbl.categoryFk.isNotIn(categoryFksExclude ?? []);
+    if (categoryFks == null && categoryFksExclude == null) {
+      return tbl.categoryFk.isNotNull();
+    }
+    if (categoryFks != null && categoryFksExclude == null) {
+      return tbl.categoryFk.isIn(categoryFks);
+    }
+    if (categoryFks == null && categoryFksExclude != null) {
+      return tbl.categoryFk.isNotIn(categoryFksExclude);
+    }
+    final Expression<bool> included = tbl.categoryFk.isIn(categoryFks ?? []);
+    final Expression<bool> excluded =
+        tbl.categoryFk.isNotIn(categoryFksExclude ?? []);
+    return included & excluded;
   }
 
   bool isInCategoryCheck(String categoryFk, List<String>? categoryFks,
@@ -6749,6 +6816,60 @@ class FinanceDatabase extends _$FinanceDatabase {
         : Constant(true));
   }
 
+  Expression<bool> _onlyShowIfMatchesBudgetTransactionFilters(
+    $TransactionsTable tbl, {
+    required DateTime startDate,
+    required DateTime endDate,
+    required List<String>? categoryFks,
+    required List<String>? categoryFksExclude,
+    required List<BudgetTransactionFilters>? budgetTransactionFilters,
+    required List<String>? memberTransactionFilters,
+    required String? member,
+    required String? onlyShowTransactionsBelongingToBudgetPk,
+    required Budget? budget,
+    required bool allTime,
+    required TransactionWallet wallet,
+    required bool? isIncome,
+    required bool followCustomPeriodCycle,
+    required String? mainCategoryPkIfSubCategories,
+    required String cycleSettingsExtension,
+    required SearchFilters? searchFilters,
+    required DateTimeRange? forcedDateTimeRange,
+  }) {
+    return onlyShowIfFollowsSearchFilters(
+          tbl,
+          searchFilters,
+          joinedWithSubcategoriesTable: null,
+          joinedWithCategories: false,
+          joinedWithBudgets: false,
+          joinedWithObjectives: false,
+          joinedWithObjectiveLoans: null,
+        ) &
+        onlyShowBasedOnTimeRange(tbl, startDate, endDate, budget,
+            allTime: allTime) &
+        isInCategory(tbl, categoryFks, categoryFksExclude) &
+        onlyShowBasedOnWalletFks(tbl, budget?.walletFks) &
+        onlyShowIfNotBalanceCorrection(tbl, isIncome) &
+        onlyShowIfFollowCustomPeriodCycle(
+          tbl,
+          followCustomPeriodCycle,
+          cycleSettingsExtension: cycleSettingsExtension,
+          forcedDateTimeRange: forcedDateTimeRange,
+        ) &
+        tbl.walletFk.equals(wallet.walletPk) &
+        onlyShowIfFollowsFilters(tbl,
+            budget: budget,
+            budgetTransactionFilters: budgetTransactionFilters,
+            memberTransactionFilters: memberTransactionFilters) &
+        onlyShowIfMember(tbl, member) &
+        onlyShowBasedOnIncome(tbl, isIncome) &
+        onlyShowIfNotExcludedFromBudget(tbl, budget?.budgetPk) &
+        onlyShowIfCertainBudget(tbl, onlyShowTransactionsBelongingToBudgetPk) &
+        (mainCategoryPkIfSubCategories == null
+            ? Constant(true)
+            : tbl.categoryFk.equals(mainCategoryPkIfSubCategories));
+  }
+
   Stream<double?> watchTotalOfBudget({
     required AllWallets allWallets,
     required DateTime start,
@@ -6783,44 +6904,27 @@ class FinanceDatabase extends _$FinanceDatabase {
               : Constant(true));
       final query = selectOnly(transactions)
         ..addColumns([totalAmt])
-        // This query should match that of the one below!
-        // watchTotalSpentInEachCategoryInTimeRangeFromCategories
-        // If you make changes to this, make changes here: watchTotalSpentInEachCategoryInTimeRangeFromCategories
-        ..where(onlyShowIfFollowsSearchFilters(
-              transactions,
-              searchFilters,
-              joinedWithSubcategoriesTable: null,
-              joinedWithCategories: false,
-              joinedWithBudgets: false,
-              joinedWithObjectives: false,
-              joinedWithObjectiveLoans: null,
-            ) &
-            onlyShowBasedOnTimeRange(transactions, startDate, endDate, budget,
-                allTime: allTime) &
-            isInCategory(transactions, categoryFks, categoryFksExclude) &
-            onlyShowBasedOnWalletFks(transactions, budget?.walletFks) &
-            onlyShowIfNotBalanceCorrection(transactions, isIncome) &
-            onlyShowIfFollowCustomPeriodCycle(
-              transactions,
-              followCustomPeriodCycle,
-              cycleSettingsExtension: cycleSettingsExtension,
-              forcedDateTimeRange: forcedDateTimeRange,
-            ) &
-            // evaluateIfNull(tbl.income.equals(income ?? false), income, true) &
-            transactions.walletFk.equals(wallet.walletPk) &
-            onlyShowIfFollowsFilters(transactions,
-                budget: budget,
-                budgetTransactionFilters: budgetTransactionFilters,
-                memberTransactionFilters: memberTransactionFilters) &
-            onlyShowIfMember(transactions, member) &
-            onlyShowBasedOnIncome(transactions, isIncome) &
-            onlyShowIfNotExcludedFromBudget(transactions, budget?.budgetPk) &
-            onlyShowIfCertainBudget(
-                transactions, onlyShowTransactionsBelongingToBudgetPk) &
-            (mainCategoryPkIfSubCategories == null
-                ? Constant(true)
-                : transactions.categoryFk
-                    .equals(mainCategoryPkIfSubCategories)));
+        ..where(_onlyShowIfMatchesBudgetTransactionFilters(
+          transactions,
+          startDate: startDate,
+          endDate: endDate,
+          categoryFks: categoryFks,
+          categoryFksExclude: categoryFksExclude,
+          budgetTransactionFilters: budgetTransactionFilters,
+          memberTransactionFilters: memberTransactionFilters,
+          member: member,
+          onlyShowTransactionsBelongingToBudgetPk:
+              onlyShowTransactionsBelongingToBudgetPk,
+          budget: budget,
+          allTime: allTime,
+          wallet: wallet,
+          isIncome: isIncome,
+          followCustomPeriodCycle: followCustomPeriodCycle,
+          mainCategoryPkIfSubCategories: mainCategoryPkIfSubCategories,
+          cycleSettingsExtension: cycleSettingsExtension,
+          searchFilters: searchFilters,
+          forcedDateTimeRange: forcedDateTimeRange,
+        ));
       mergedStreams.add(query
           .map((row) =>
               (row.read(totalAmt) ?? 0) *
@@ -6873,44 +6977,27 @@ class FinanceDatabase extends _$FinanceDatabase {
 
       final query = (select(transactions)
         ..where((tbl) {
-          // This query should match that of the one above!
-          // watchTotalOfBudget
-          // If you make changes to this, make changes here: watchTotalOfBudget
-          return onlyShowIfFollowsSearchFilters(
-                tbl,
-                searchFilters,
-                joinedWithSubcategoriesTable: null,
-                joinedWithCategories: false,
-                joinedWithBudgets: false,
-                joinedWithObjectives: false,
-                joinedWithObjectiveLoans: null,
-              ) &
-              onlyShowBasedOnTimeRange(transactions, startDate, endDate, budget,
-                  allTime: allTime) &
-              isInCategory(tbl, categoryFks, categoryFksExclude) &
-              onlyShowBasedOnWalletFks(tbl, budget?.walletFks) &
-              onlyShowIfNotBalanceCorrection(transactions, isIncome) &
-              onlyShowIfFollowCustomPeriodCycle(
-                transactions,
-                followCustomPeriodCycle,
-                cycleSettingsExtension: cycleSettingsExtension,
-                forcedDateTimeRange: forcedDateTimeRange,
-              ) &
-              // evaluateIfNull(tbl.income.equals(income ?? false), income, true) &
-              transactions.walletFk.equals(wallet.walletPk) &
-              onlyShowIfFollowsFilters(tbl,
-                  budget: budget,
-                  budgetTransactionFilters: budgetTransactionFilters,
-                  memberTransactionFilters: memberTransactionFilters) &
-              onlyShowIfMember(tbl, member) &
-              onlyShowBasedOnIncome(tbl, isIncome) &
-              onlyShowIfNotExcludedFromBudget(tbl, budget?.budgetPk) &
-              onlyShowIfCertainBudget(
-                  tbl, onlyShowTransactionsBelongingToBudgetPk) &
-              (mainCategoryPkIfSubCategories == null
-                  ? Constant(true)
-                  : transactions.categoryFk
-                      .equals(mainCategoryPkIfSubCategories));
+          return _onlyShowIfMatchesBudgetTransactionFilters(
+            tbl,
+            startDate: startDate,
+            endDate: endDate,
+            categoryFks: categoryFks,
+            categoryFksExclude: categoryFksExclude,
+            budgetTransactionFilters: budgetTransactionFilters,
+            memberTransactionFilters: memberTransactionFilters,
+            member: member,
+            onlyShowTransactionsBelongingToBudgetPk:
+                onlyShowTransactionsBelongingToBudgetPk,
+            budget: budget,
+            allTime: allTime,
+            wallet: wallet,
+            isIncome: isIncome,
+            followCustomPeriodCycle: followCustomPeriodCycle,
+            mainCategoryPkIfSubCategories: mainCategoryPkIfSubCategories,
+            cycleSettingsExtension: cycleSettingsExtension,
+            searchFilters: searchFilters,
+            forcedDateTimeRange: forcedDateTimeRange,
+          );
         })
         ..orderBy([(c) => OrderingTerm.desc(c.dateCreated)]));
       mergedStreams.add((query.join([

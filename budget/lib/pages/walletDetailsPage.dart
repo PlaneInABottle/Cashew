@@ -11,6 +11,7 @@ import 'package:budget/pages/premiumPage.dart';
 import 'package:budget/pages/transactionFilters.dart';
 import 'package:budget/pages/transactionsSearchPage.dart';
 import 'package:budget/pages/upcomingOverdueTransactionsPage.dart';
+import 'package:budget/struct/currencyFunctions.dart';
 import 'package:budget/struct/databaseGlobal.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:budget/struct/spendingSummaryHelper.dart';
@@ -1884,6 +1885,7 @@ class _WalletDetailsCategorySelectionState
                           : null,
                       positiveCashFlow:
                           selectedCategory == null ? null : isIncome,
+                      forceSetPositiveCashFlow: true,
                     ),
                   ),
                 );
@@ -2187,43 +2189,336 @@ class AllSpendingPastSpendingGraph extends StatefulWidget {
       _AllSpendingPastSpendingGraphState();
 }
 
+class _SpendingGraphWalletIdentity {
+  const _SpendingGraphWalletIdentity({
+    required this.walletPk,
+    required this.currency,
+  });
+
+  final String walletPk;
+  final String? currency;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _SpendingGraphWalletIdentity &&
+      other.walletPk == walletPk &&
+      other.currency == currency;
+
+  @override
+  int get hashCode => Object.hash(walletPk, currency);
+}
+
+class _SpendingGraphCurrencyRate {
+  const _SpendingGraphCurrencyRate(this.currency, this.rate);
+
+  final String currency;
+  final double rate;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _SpendingGraphCurrencyRate &&
+      other.currency == currency &&
+      _spendingGraphDoubleEquals(other.rate, rate);
+
+  @override
+  int get hashCode => Object.hash(currency, rate.hashCode);
+}
+
+bool _spendingGraphDoubleEquals(double a, double b) =>
+    a == b || (a.isNaN && b.isNaN);
+
+bool _spendingGraphValueEquals(Object? a, Object? b) {
+  if (identical(a, b)) return true;
+  if (a is FinanceDatabase || b is FinanceDatabase) return identical(a, b);
+  if (a is double && b is double) return _spendingGraphDoubleEquals(a, b);
+  if (a is DateTime && b is DateTime) {
+    return a.microsecondsSinceEpoch == b.microsecondsSinceEpoch;
+  }
+  if (a is DateTimeRange && b is DateTimeRange) {
+    return a.start.microsecondsSinceEpoch == b.start.microsecondsSinceEpoch &&
+        a.end.microsecondsSinceEpoch == b.end.microsecondsSinceEpoch;
+  }
+  if (a is List && b is List) {
+    if (a.length != b.length) return false;
+    for (int i = 0; i < a.length; i++) {
+      if (!_spendingGraphValueEquals(a[i], b[i])) return false;
+    }
+    return true;
+  }
+  return a == b;
+}
+
+int _spendingGraphValueHash(Object? value) {
+  if (value is double && value.isNaN) return double.nan.hashCode;
+  if (value is DateTime) return value.microsecondsSinceEpoch.hashCode;
+  if (value is DateTimeRange) {
+    return Object.hash(
+      value.start.microsecondsSinceEpoch,
+      value.end.microsecondsSinceEpoch,
+    );
+  }
+  if (value is List) {
+    return Object.hashAll(value.map(_spendingGraphValueHash));
+  }
+  return value.hashCode;
+}
+
+class _SpendingGraphStreamSnapshot {
+  _SpendingGraphStreamSnapshot({
+    required this.databaseRef,
+    required this.hasSearchFilters,
+    required this.walletPks,
+    required this.categoryPks,
+    required this.subcategoryPks,
+    required this.budgetPks,
+    required this.excludedBudgetPks,
+    required this.objectivePks,
+    required this.objectiveLoanPks,
+    required this.expenseIncome,
+    required this.positiveCashFlow,
+    required this.paidStatus,
+    required this.transactionTypes,
+    required this.budgetTransactionFilters,
+    required this.methodAdded,
+    required this.amountRangeStart,
+    required this.amountRangeEnd,
+    required this.searchQuery,
+    required this.titleContains,
+    required this.noteContains,
+    required this.periodRanges,
+    required this.amountLoaded,
+    required this.wallets,
+    required this.selectedWalletPk,
+    required this.selectedWalletExists,
+    required this.selectedWalletCurrency,
+    required this.currencyRates,
+  });
+
+  final FinanceDatabase databaseRef;
+  final bool hasSearchFilters;
+  final List<String>? walletPks;
+  final List<String>? categoryPks;
+  final List<String>? subcategoryPks;
+  final List<String?>? budgetPks;
+  final List<String>? excludedBudgetPks;
+  final List<String?>? objectivePks;
+  final List<String?>? objectiveLoanPks;
+  final List<ExpenseIncome>? expenseIncome;
+  final bool? positiveCashFlow;
+  final List<PaidStatus>? paidStatus;
+  final List<TransactionSpecialType?>? transactionTypes;
+  final List<BudgetTransactionFilters>? budgetTransactionFilters;
+  final List<MethodAdded?>? methodAdded;
+  final double? amountRangeStart;
+  final double? amountRangeEnd;
+  final String? searchQuery;
+  final String? titleContains;
+  final String? noteContains;
+  final List<DateTimeRange> periodRanges;
+  final int amountLoaded;
+  final List<_SpendingGraphWalletIdentity> wallets;
+  final Object? selectedWalletPk;
+  final bool selectedWalletExists;
+  final String? selectedWalletCurrency;
+  final List<_SpendingGraphCurrencyRate> currencyRates;
+
+  List<Object?> get _values => [
+        databaseRef,
+        hasSearchFilters,
+        walletPks,
+        categoryPks,
+        subcategoryPks,
+        budgetPks,
+        excludedBudgetPks,
+        objectivePks,
+        objectiveLoanPks,
+        expenseIncome,
+        positiveCashFlow,
+        paidStatus,
+        transactionTypes,
+        budgetTransactionFilters,
+        methodAdded,
+        amountRangeStart,
+        amountRangeEnd,
+        searchQuery,
+        titleContains,
+        noteContains,
+        periodRanges,
+        amountLoaded,
+        wallets,
+        selectedWalletPk,
+        selectedWalletExists,
+        selectedWalletCurrency,
+        currencyRates,
+      ];
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! _SpendingGraphStreamSnapshot) return false;
+    final List<Object?> mine = _values;
+    final List<Object?> theirs = other._values;
+    if (mine.length != theirs.length) return false;
+    for (int i = 0; i < mine.length; i++) {
+      if (!_spendingGraphValueEquals(mine[i], theirs[i])) return false;
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode => Object.hashAll(_values.map(_spendingGraphValueHash));
+}
+
+class _SpendingGraphStreams {
+  _SpendingGraphStreams({
+    required this.snapshot,
+    required this.dateTimeRanges,
+    required this.mergedStreamsIncome,
+    required this.mergedStreamsExpense,
+    required this.mergedStreamsNet,
+    required this.totalNetBeforeExpenseStream,
+    required this.totalNetBeforeIncomeStream,
+  });
+
+  final _SpendingGraphStreamSnapshot snapshot;
+  final List<DateTimeRange> dateTimeRanges;
+  final Stream<List<TotalWithCount?>> mergedStreamsIncome;
+  final Stream<List<TotalWithCount?>> mergedStreamsExpense;
+  final Stream<List<TotalWithCount?>> mergedStreamsNet;
+  final Stream<double?> totalNetBeforeExpenseStream;
+  final Stream<double?> totalNetBeforeIncomeStream;
+}
+
 class _AllSpendingPastSpendingGraphState
     extends State<AllSpendingPastSpendingGraph> {
   Stream<List<TotalWithCount?>>? mergedStreamsIncome;
   Stream<List<TotalWithCount?>>? mergedStreamsExpense;
   Stream<List<TotalWithCount?>>? mergedStreamsNet;
+  Stream<double?>? totalNetBeforeExpenseStream;
+  Stream<double?>? totalNetBeforeIncomeStream;
   List<DateTimeRange> dateTimeRanges = [];
   int amountLoaded = 8;
   bool amountLoadedPressedOnce = false;
-  initState() {
+  _SpendingGraphStreamSnapshot? streamSnapshot;
+
+  @override
+  void initState() {
     Future.delayed(Duration.zero, () async {
-      loadLines(amountLoaded);
+      if (!mounted) return;
+      _syncStreamsFromContext(notify: true);
     });
     super.initState();
   }
 
-  @override
-  void didUpdateWidget(covariant AllSpendingPastSpendingGraph oldWidget) {
-    loadLines(amountLoaded);
-    super.didUpdateWidget(oldWidget);
+  _SpendingGraphStreamSnapshot _buildStreamSnapshot(
+    AllWallets allWallets,
+    int periodCount,
+  ) {
+    final List<DateTimeRange> ranges = [];
+    for (int index = 0; index < periodCount; index++) {
+      final DateTime datePast =
+          getCycleDatePastToDetermineBudgetDate("", index);
+      ranges.add(getCycleDateTimeRange("", currentDate: datePast));
+    }
+    final SearchFilters? filters = widget.searchFilters;
+    final Object? selectedWalletPk = appStateSettings["selectedWalletPk"];
+    final TransactionWallet? selectedWallet =
+        allWallets.indexedByPk[selectedWalletPk];
+    final Set<String> relevantCurrencies = {};
+    for (final TransactionWallet wallet in allWallets.list) {
+      final String? currency = wallet.currency;
+      if (currency != null) relevantCurrencies.add(currency);
+    }
+    final String? selectedWalletCurrency = selectedWallet?.currency;
+    if (selectedWalletCurrency != null) {
+      relevantCurrencies.add(selectedWalletCurrency);
+    }
+    final List<String> sortedCurrencies = relevantCurrencies.toList()..sort();
+
+    return _SpendingGraphStreamSnapshot(
+      databaseRef: database,
+      hasSearchFilters: filters != null,
+      walletPks:
+          filters == null ? null : List<String>.unmodifiable(filters.walletPks),
+      categoryPks: filters == null
+          ? null
+          : List<String>.unmodifiable(filters.categoryPks),
+      subcategoryPks: filters == null || filters.subcategoryPks == null
+          ? null
+          : List<String>.unmodifiable(filters.subcategoryPks!),
+      budgetPks: filters == null
+          ? null
+          : List<String?>.unmodifiable(filters.budgetPks),
+      excludedBudgetPks: filters == null
+          ? null
+          : List<String>.unmodifiable(filters.excludedBudgetPks),
+      objectivePks: filters == null
+          ? null
+          : List<String?>.unmodifiable(filters.objectivePks),
+      objectiveLoanPks: filters == null
+          ? null
+          : List<String?>.unmodifiable(filters.objectiveLoanPks),
+      expenseIncome: filters == null
+          ? null
+          : List<ExpenseIncome>.unmodifiable(filters.expenseIncome),
+      positiveCashFlow: filters?.positiveCashFlow,
+      paidStatus: filters == null
+          ? null
+          : List<PaidStatus>.unmodifiable(filters.paidStatus),
+      transactionTypes: filters == null
+          ? null
+          : List<TransactionSpecialType?>.unmodifiable(
+              filters.transactionTypes),
+      budgetTransactionFilters: filters == null
+          ? null
+          : List<BudgetTransactionFilters>.unmodifiable(
+              filters.budgetTransactionFilters),
+      methodAdded: filters == null
+          ? null
+          : List<MethodAdded?>.unmodifiable(filters.methodAdded),
+      amountRangeStart: filters?.amountRange?.start,
+      amountRangeEnd: filters?.amountRange?.end,
+      searchQuery: filters?.searchQuery,
+      titleContains: filters?.titleContains,
+      noteContains: filters?.noteContains,
+      periodRanges: List<DateTimeRange>.unmodifiable(ranges),
+      amountLoaded: periodCount,
+      wallets: List<_SpendingGraphWalletIdentity>.unmodifiable([
+        for (final TransactionWallet wallet in allWallets.list)
+          _SpendingGraphWalletIdentity(
+            walletPk: wallet.walletPk,
+            currency: wallet.currency,
+          ),
+      ]),
+      selectedWalletPk: selectedWalletPk,
+      selectedWalletExists: selectedWallet != null,
+      selectedWalletCurrency: selectedWalletCurrency,
+      currencyRates: List<_SpendingGraphCurrencyRate>.unmodifiable([
+        for (final String currency in sortedCurrencies)
+          _SpendingGraphCurrencyRate(
+            currency,
+            getCurrencyExchangeRate(currency),
+          ),
+      ]),
+    );
   }
 
-  void loadLines(amountLoaded) async {
-    dateTimeRanges = [];
-    List<Stream<TotalWithCount?>> watchedStreamsIncome = [];
-    List<Stream<TotalWithCount?>> watchedStreamsExpense = [];
-    List<Stream<TotalWithCount?>> watchedStreamsNet = [];
+  _SpendingGraphStreams _createStreamBundle(
+    _SpendingGraphStreamSnapshot snapshot,
+    AllWallets allWallets,
+  ) {
+    final List<DateTimeRange> ranges =
+        List<DateTimeRange>.of(snapshot.periodRanges);
+    final List<Stream<TotalWithCount?>> watchedStreamsIncome = [];
+    final List<Stream<TotalWithCount?>> watchedStreamsExpense = [];
+    final List<Stream<TotalWithCount?>> watchedStreamsNet = [];
 
-    for (int index = 0; index < amountLoaded; index++) {
-      DateTime datePast = getCycleDatePastToDetermineBudgetDate("", index);
-      DateTimeRange budgetRange =
-          getCycleDateTimeRange("", currentDate: datePast);
-      dateTimeRanges.add(budgetRange);
+    for (final DateTimeRange budgetRange in ranges) {
       watchedStreamsIncome.add(
         database.watchTotalWithCountOfWallet(
           isIncome: true,
           includeBalanceCorrection: false,
-          allWallets: Provider.of<AllWallets>(context, listen: false),
+          allWallets: allWallets,
           followCustomPeriodCycle: false,
           cycleSettingsExtension: "",
           searchFilters:
@@ -2234,7 +2529,7 @@ class _AllSpendingPastSpendingGraphState
         database.watchTotalWithCountOfWallet(
           isIncome: false,
           includeBalanceCorrection: false,
-          allWallets: Provider.of<AllWallets>(context, listen: false),
+          allWallets: allWallets,
           followCustomPeriodCycle: false,
           cycleSettingsExtension: "",
           searchFilters:
@@ -2245,7 +2540,7 @@ class _AllSpendingPastSpendingGraphState
         database.watchTotalWithCountOfWallet(
           isIncome: null,
           includeBalanceCorrection: true,
-          allWallets: Provider.of<AllWallets>(context, listen: false),
+          allWallets: allWallets,
           followCustomPeriodCycle: false,
           cycleSettingsExtension: "",
           searchFilters:
@@ -2254,11 +2549,65 @@ class _AllSpendingPastSpendingGraphState
       );
     }
 
-    setState(() {
-      mergedStreamsIncome = StreamZip(watchedStreamsIncome);
-      mergedStreamsExpense = StreamZip(watchedStreamsExpense);
-      mergedStreamsNet = StreamZip(watchedStreamsNet);
-    });
+    final DateTime startDate =
+        nullIfIndexOutOfRange(ranges, ranges.length - 1)?.start ??
+            DateTime.now();
+    return _SpendingGraphStreams(
+      snapshot: snapshot,
+      dateTimeRanges: ranges,
+      mergedStreamsIncome: StreamZip(watchedStreamsIncome),
+      mergedStreamsExpense: StreamZip(watchedStreamsExpense),
+      mergedStreamsNet: StreamZip(watchedStreamsNet),
+      totalNetBeforeExpenseStream: database.watchTotalNetBeforeStartDate(
+        searchFilters: widget.searchFilters
+            ?.copyWith(forceSetDateTimeRange: true, dateTimeRange: null),
+        allWallets: allWallets,
+        startDate: startDate,
+        isIncome: false,
+      ),
+      totalNetBeforeIncomeStream: database.watchTotalNetBeforeStartDate(
+        searchFilters: widget.searchFilters
+            ?.copyWith(forceSetDateTimeRange: true, dateTimeRange: null),
+        allWallets: allWallets,
+        startDate: startDate,
+        isIncome: true,
+      ),
+    );
+  }
+
+  void _applyStreams(_SpendingGraphStreams streams) {
+    dateTimeRanges = streams.dateTimeRanges;
+    mergedStreamsIncome = streams.mergedStreamsIncome;
+    mergedStreamsExpense = streams.mergedStreamsExpense;
+    mergedStreamsNet = streams.mergedStreamsNet;
+    totalNetBeforeExpenseStream = streams.totalNetBeforeExpenseStream;
+    totalNetBeforeIncomeStream = streams.totalNetBeforeIncomeStream;
+    streamSnapshot = streams.snapshot;
+  }
+
+  void _syncStreamsFromContext({bool notify = false}) {
+    final AllWallets allWallets =
+        Provider.of<AllWallets>(context, listen: false);
+    final _SpendingGraphStreamSnapshot snapshot =
+        _buildStreamSnapshot(allWallets, amountLoaded);
+    if (streamSnapshot != null && snapshot == streamSnapshot) return;
+    final _SpendingGraphStreams streams =
+        _createStreamBundle(snapshot, allWallets);
+    if (notify) {
+      setState(() {
+        _applyStreams(streams);
+      });
+    } else {
+      _applyStreams(streams);
+    }
+  }
+
+  void _syncStreamsForBuild(AllWallets allWallets) {
+    if (streamSnapshot == null) return;
+    final _SpendingGraphStreamSnapshot snapshot =
+        _buildStreamSnapshot(allWallets, amountLoaded);
+    if (snapshot == streamSnapshot) return;
+    _applyStreams(_createStreamBundle(snapshot, allWallets));
   }
 
   Widget buildSpendingHistorySummaryContainer({
@@ -2444,31 +2793,15 @@ class _AllSpendingPastSpendingGraphState
       required List<TotalWithCount?> expenseData,
     }),
   ) {
-    if (mergedStreamsIncome == null && mergedStreamsExpense == null)
+    if (mergedStreamsIncome == null &&
+        mergedStreamsExpense == null &&
+        mergedStreamsNet == null)
       return SliverToBoxAdapter(child: SizedBox.shrink());
     return StreamBuilder<double?>(
-      stream: database.watchTotalNetBeforeStartDate(
-        searchFilters: widget.searchFilters
-            ?.copyWith(forceSetDateTimeRange: true, dateTimeRange: null),
-        allWallets: Provider.of<AllWallets>(context, listen: true),
-        startDate:
-            nullIfIndexOutOfRange(dateTimeRanges, dateTimeRanges.length - 1)
-                    ?.start ??
-                DateTime.now(),
-        isIncome: false,
-      ),
+      stream: totalNetBeforeExpenseStream,
       builder: (context, snapshotTotalExpenseBefore) {
         return StreamBuilder<double?>(
-          stream: database.watchTotalNetBeforeStartDate(
-            searchFilters: widget.searchFilters
-                ?.copyWith(forceSetDateTimeRange: true, dateTimeRange: null),
-            allWallets: Provider.of<AllWallets>(context, listen: true),
-            startDate:
-                nullIfIndexOutOfRange(dateTimeRanges, dateTimeRanges.length - 1)
-                        ?.start ??
-                    DateTime.now(),
-            isIncome: true,
-          ),
+          stream: totalNetBeforeIncomeStream,
           builder: (context, snapshotTotalIncomeBefore) {
             double totalNetBefore = (snapshotTotalIncomeBefore.data ?? 0) +
                 (snapshotTotalExpenseBefore.data ?? 0);
@@ -2514,6 +2847,9 @@ class _AllSpendingPastSpendingGraphState
 
   @override
   Widget build(BuildContext context) {
+    final AllWallets allWallets =
+        Provider.of<AllWallets>(context, listen: true);
+    _syncStreamsForBuild(allWallets);
     return setupStreamBuilders((
         {required expenseData,
         required incomeData,
@@ -2638,7 +2974,6 @@ class _AllSpendingPastSpendingGraphState
                           } else {
                             int amountMoreToLoad =
                                 getIsFullScreen(context) == false ? 3 : 5;
-                            loadLines(amountLoaded + amountMoreToLoad);
                             setState(() {
                               amountLoaded = amountLoaded + amountMoreToLoad;
                             });
@@ -2758,7 +3093,6 @@ class _AllSpendingPastSpendingGraphState
                       } else {
                         int amountMoreToLoad =
                             getIsFullScreen(context) == false ? 3 : 5;
-                        loadLines(amountLoaded + amountMoreToLoad);
                         setState(() {
                           amountLoaded = amountLoaded + amountMoreToLoad;
                         });

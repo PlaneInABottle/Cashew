@@ -1,3 +1,4 @@
+import 'package:budget/struct/exchangeRate.dart';
 import 'package:budget/colors.dart';
 import 'package:budget/database/tables.dart';
 import 'package:budget/functions.dart';
@@ -555,7 +556,7 @@ Future<TransactionWallet?> selectWalletPopup(
                 TransactionWallet? wallet;
                 if (object is WalletWithDetails) wallet = object.wallet;
                 if (currencyOnly) {
-                  return (wallet?.currency ?? "").allCaps;
+                  return (currentCurrencyCode(wallet?.currency) ?? "").allCaps;
                 }
                 return wallet?.name ?? "";
               },
@@ -706,10 +707,10 @@ class PrimaryCurrencySetting extends StatelessWidget {
               horizontal: 16, vertical: 10),
           child: Builder(builder: (context) {
             return TextFont(
-              text: (Provider.of<AllWallets>(context)
-                      .indexedByPk[appStateSettings["selectedWalletPk"]]
-                      ?.currency
-                      ?.allCaps) ??
+              text: currentCurrencyCode(Provider.of<AllWallets>(context)
+                          .indexedByPk[appStateSettings["selectedWalletPk"]]
+                          ?.currency)
+                      ?.allCaps ??
                   "",
               fontSize: 14,
             );
