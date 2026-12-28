@@ -143,22 +143,20 @@ Future updateWidgetColorsAndText(BuildContext context) async {
       'widgetColorText',
       colorToHex(widgetTheme.colorScheme.onSecondaryContainer),
     );
-    await HomeWidget.updateWidget(
-      name: 'NetWorthWidgetProvider',
-    );
-    await HomeWidget.updateWidget(
-      name: 'NetWorthPlusWidgetProvider',
-    );
-    await HomeWidget.updateWidget(
-      name: 'PlusWidgetProvider',
-    );
-    await HomeWidget.updateWidget(
-      name: 'TransferWidgetProvider',
-    );
+    await _updateWidget('NetWorthWidgetProvider');
+    await _updateWidget('NetWorthPlusWidgetProvider');
+    await _updateWidget('PlusWidgetProvider');
+    await _updateWidget('TransferWidgetProvider');
   });
 
   return;
 }
+
+// The fork's application ID differs from the Kotlin receiver namespace.
+Future<bool?> _updateWidget(String name) => HomeWidget.updateWidget(
+      name: name,
+      qualifiedAndroidName: 'com.budget.tracker_app.$name',
+    );
 
 class RenderHomePageWidgetsState extends State<RenderHomePageWidgets> {
   @override
@@ -212,12 +210,8 @@ class RenderHomePageWidgetsState extends State<RenderHomePageWidgets> {
                   'netWorthTransactionsNumber',
                   netWorthTransactionsNumber,
                 );
-                await HomeWidget.updateWidget(
-                  name: 'NetWorthWidgetProvider',
-                );
-                await HomeWidget.updateWidget(
-                  name: 'NetWorthPlusWidgetProvider',
-                );
+                await _updateWidget('NetWorthWidgetProvider');
+                await _updateWidget('NetWorthPlusWidgetProvider');
               });
 
               return const SizedBox.shrink();
