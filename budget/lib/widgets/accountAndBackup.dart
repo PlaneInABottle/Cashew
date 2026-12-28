@@ -83,7 +83,7 @@ Future<bool> signInGoogle(
   if (localOnlyAndroid) {
     if (silentSignIn != true) {
       openSnackbar(SnackbarMessage(
-        title: 'Cashew Fork',
+        title: 'Cashew',
         description: 'Google sign-in is unavailable. Use local backups.',
       ));
     }
