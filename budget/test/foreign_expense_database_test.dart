@@ -149,10 +149,22 @@ void main() {
     }
     final reopened = _Schema46Database(NativeDatabase(dbFile));
     try {
+      final version = await reopened
+          .customSelect('PRAGMA user_version')
+          .getSingle();
+      expect(version.data['user_version'], 46);
       final columns =
           await reopened.customSelect('PRAGMA table_info(transactions)').get();
       expect(columns.map((r) => r.data['name']),
           isNot(contains('foreign_amount')));
+      final walletColumns =
+          await reopened.customSelect('PRAGMA table_info(wallets)').get();
+      expect(walletColumns.map((r) => r.data['name']),
+          isNot(anyOf(contains('archived'), contains('emoji_icon_name'))));
+      final tables = await reopened
+          .customSelect("SELECT name FROM sqlite_master WHERE type = 'table'")
+          .get();
+      expect(tables.map((r) => r.data['name']), isNot(contains('tags')));
       final row = await reopened
           .customSelect('SELECT amount FROM transactions')
           .getSingle();
@@ -171,7 +183,7 @@ void main() {
     try {
       final version =
           (await db.customSelect('PRAGMA user_version').getSingle()).data;
-      expect(version['user_version'], 47);
+      expect(version['user_version'], 50);
 
       final columns =
           await db.customSelect('PRAGMA table_info(transactions)').get();
@@ -252,7 +264,7 @@ void main() {
     }
 
     // Ordinary note edits persist through Transaction.toCompanion(true) and
-    // InsertMode.insertOrReplace, the path used by createOrUpdateTransaction.
+    // upsert, the path used by createOrUpdateTransaction.
     db = await _openDatabase(dbFile);
     try {
       final loaded = await db.getTransactionFromPk('fx-expense');
@@ -331,7 +343,7 @@ void main() {
     try {
       final version =
           (await db.customSelect('PRAGMA user_version').getSingle()).data;
-      expect(version['user_version'], 47);
+      expect(version['user_version'], 50);
       final legacy = await db.getTransactionFromPk('legacy-tx');
       expect(legacy.name, 'Legacy expense');
       expect(legacy.amount, -15.25);

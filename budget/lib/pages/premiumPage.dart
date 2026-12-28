@@ -26,7 +26,7 @@ import 'package:sa3_liquid/sa3_liquid.dart';
 import 'package:budget/widgets/openContainerNavigation.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 
-bool premiumPopupEnabled = kIsWeb == false;
+bool premiumPopupEnabled = kIsWeb == false && !localOnlyAndroid;
 bool tryStoreEnabled = kIsWeb == false && kDebugMode == false;
 StreamSubscription<List<PurchaseDetails>>? purchaseListener;
 Map<String, ProductDetails> storeProducts = {};
@@ -48,13 +48,70 @@ class PremiumPage extends StatelessWidget {
   const PremiumPage({
     this.canDismiss = false,
     required this.popRouteWithPurchase,
+    this.localOnlyAndroidOverride,
     super.key,
   });
   final bool canDismiss;
   final bool popRouteWithPurchase;
+  final bool? localOnlyAndroidOverride;
 
   @override
   Widget build(BuildContext context) {
+    if (localOnlyAndroidOverride ?? localOnlyAndroid) {
+      return Scaffold(
+        backgroundColor: Theme.of(context).colorScheme.background,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          leading: IconButton(
+            icon: Icon(
+              appStateSettings["outlinedIcons"] == true
+                  ? Icons.arrow_back_outlined
+                  : Icons.arrow_back_rounded,
+            ),
+            onPressed: () {
+              popRoute(context);
+            },
+          ),
+        ),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsetsDirectional.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFont(
+                  text: globalAppName,
+                  fontSize: 28,
+                  fontWeight: FontWeight.bold,
+                  textAlign: TextAlign.center,
+                ),
+                SizedBox(height: 12),
+                TextFont(
+                  text: 'local-store-info'.tr(),
+                  fontSize: 16,
+                  textAlign: TextAlign.center,
+                ),
+                SizedBox(height: 8),
+                TextFont(
+                  text: 'local-backup-info'.tr(),
+                  fontSize: 14,
+                  textAlign: TextAlign.center,
+                ),
+                SizedBox(height: 20),
+                Button(
+                  label: "close".tr(),
+                  expandedLayout: false,
+                  onTap: () {
+                    popRoute(context);
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     Widget premiumPageWidget = Stack(
       children: [
         PremiumBackground(),
@@ -476,7 +533,8 @@ class TextPill extends StatelessWidget {
   }
 }
 
-openManagePurchase() {
+openManagePurchase({bool? localOnlyAndroidOverride}) {
+  if (localOnlyAndroidOverride ?? localOnlyAndroid) return;
   if (appStateSettings["purchaseID"] == productIDs["lifetime"]) {
     return;
   } else if (getPlatform(ignoreEmulation: true) == PlatformOS.isIOS) {
@@ -621,48 +679,62 @@ void listenToPurchaseUpdated({
 }
 
 Future<Map<String, ProductDetails>> initializeStoreAndPurchases(
-    {required BuildContext context, required bool popRouteWithPurchase}) async {
+    {required BuildContext context,
+    required bool popRouteWithPurchase,
+    bool? localOnlyAndroidOverride}) async {
+  if (localOnlyAndroidOverride ?? localOnlyAndroid) {
+    // Local-only Android builds must not query or restore unsupported Play products.
+    premiumPopupEnabled = false;
+    purchaseListener?.cancel();
+    purchaseListener = null;
+    storeProducts = {};
+    return {};
+  }
   if (tryStoreEnabled == true) {
-    print("Loading Store");
-    final bool available = await InAppPurchase.instance.isAvailable();
-    if (available) {
-      //Reset any purchases if we can connect to the store, they will be restored if a purchase was made
-      updateSettings("purchaseID", null, updateGlobalState: false);
+    try {
+      print("Loading Store");
+      final bool available = await InAppPurchase.instance.isAvailable();
+      if (available) {
+        //Reset any purchases if we can connect to the store, they will be restored if a purchase was made
+        updateSettings("purchaseID", null, updateGlobalState: false);
 
-      Stream<List<PurchaseDetails>> purchaseUpdated =
-          InAppPurchase.instance.purchaseStream;
-      purchaseListener?.cancel();
-      purchaseListener = purchaseUpdated.listen(
-        (purchaseDetailsList) {
-          listenToPurchaseUpdated(
-            purchaseDetailsList: purchaseDetailsList,
-            context: context,
-            popRouteWithPurchase: popRouteWithPurchase,
-          );
-        },
-        onDone: () {
-          purchaseListener?.cancel();
-          purchaseListener = null;
-        },
-        onError: (error) {
-          print(error);
-          purchaseListener = null;
-        },
-      );
-      final ProductDetailsResponse response = await InAppPurchase.instance
-          .queryProductDetails(productIDs.values.toSet());
-      if (response.notFoundIDs.isNotEmpty) {
-        print("Some products not found...");
-      } else {
-        storeProducts = {
-          for (var product in response.productDetails) product.id: product
-        };
-        print("Products Loaded");
-        print(storeProducts);
+        Stream<List<PurchaseDetails>> purchaseUpdated =
+            InAppPurchase.instance.purchaseStream;
+        purchaseListener?.cancel();
+        purchaseListener = purchaseUpdated.listen(
+          (purchaseDetailsList) {
+            listenToPurchaseUpdated(
+              purchaseDetailsList: purchaseDetailsList,
+              context: context,
+              popRouteWithPurchase: popRouteWithPurchase,
+            );
+          },
+          onDone: () {
+            purchaseListener?.cancel();
+            purchaseListener = null;
+          },
+          onError: (error) {
+            print(error);
+            purchaseListener = null;
+          },
+        );
+        final ProductDetailsResponse response = await InAppPurchase.instance
+            .queryProductDetails(productIDs.values.toSet());
+        if (response.notFoundIDs.isNotEmpty) {
+          print("Some products not found...");
+        } else {
+          storeProducts = {
+            for (var product in response.productDetails) product.id: product
+          };
+          print("Products Loaded");
+          print(storeProducts);
+        }
+        print("Restoring any purchases");
+        await InAppPurchase.instance.restorePurchases();
+        return storeProducts;
       }
-      print("Restoring any purchases");
-      await InAppPurchase.instance.restorePurchases();
-      return storeProducts;
+    } catch (e) {
+      print("Error loading store: " + e.toString());
     }
   }
 
@@ -671,7 +743,15 @@ Future<Map<String, ProductDetails>> initializeStoreAndPurchases(
   return {};
 }
 
-Future restorePurchases(BuildContext context) async {
+Future restorePurchases(BuildContext context,
+    {bool? localOnlyAndroidOverride}) async {
+  if (localOnlyAndroidOverride ?? localOnlyAndroid) {
+    SnackBar snackBar = SnackBar(
+      content: Text('local-store-info'.tr()),
+    );
+    ScaffoldMessenger.of(context).showSnackBar(snackBar);
+    return;
+  }
   if (storeProducts.isEmpty) {
     SnackBar snackBar = SnackBar(
       content: Text('error-processing-order'.tr()),
@@ -714,8 +794,9 @@ showHelpRestorePopup(BuildContext context) {
   );
 }
 
-bool hidePremiumPopup() {
-  return premiumPopupEnabled == false ||
+bool hidePremiumPopup({bool? localOnlyAndroidOverride}) {
+  return (localOnlyAndroidOverride ?? localOnlyAndroid) ||
+      premiumPopupEnabled == false ||
       appStateSettings["purchaseID"] != null ||
       appStateSettings["previewDemo"] == true;
 }
@@ -1398,11 +1479,13 @@ class PremiumBackground extends StatelessWidget {
 }
 
 class PremiumBanner extends StatelessWidget {
-  const PremiumBanner({super.key});
+  const PremiumBanner({this.localOnlyAndroidOverride, super.key});
+  final bool? localOnlyAndroidOverride;
 
   @override
   Widget build(BuildContext context) {
     if (kIsWeb) return SizedBox.shrink();
+    if (localOnlyAndroidOverride ?? localOnlyAndroid) return SizedBox.shrink();
     double borderRadius = 15;
     bool purchased = appStateSettings["purchaseID"] != null;
 

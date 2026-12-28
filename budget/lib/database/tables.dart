@@ -20,13 +20,14 @@ import 'dart:convert';
 import 'package:budget/struct/currencyFunctions.dart';
 import 'package:flutter/foundation.dart';
 import 'schema_versions.dart';
+import 'schema_repair.dart';
 import 'package:flutter/material.dart' show DateTimeRange;
 import 'package:budget/pages/activityPage.dart';
 
 import 'package:flutter/material.dart' show RangeValues;
 part 'tables.g.dart';
 
-int schemaVersionGlobal = 47;
+int schemaVersionGlobal = repairedSchemaVersion;
 
 // To update and migrate the database, check the README
 
@@ -712,6 +713,7 @@ class FinanceDatabase extends _$FinanceDatabase {
     return MigrationStrategy(
       onCreate: (Migrator m) async {
         await m.createAll();
+        await repairFinanceDatabaseToV50(this);
       },
       // import 'package:drift_dev/api/migrations.dart';
       // beforeOpen: (details) async {
@@ -723,6 +725,7 @@ class FinanceDatabase extends _$FinanceDatabase {
       // },
       onUpgrade: (migrator, from, to) async {
         print("Migrating from: " + from.toString() + " to " + to.toString());
+        await validateFinanceUpgradeSource(this, from);
         if (from <= 9) {
           await migrator.createTable($AppSettingsTable(database));
         }
@@ -875,7 +878,7 @@ class FinanceDatabase extends _$FinanceDatabase {
         }
         await migrator.runMigrationSteps(
           from: from,
-          to: to,
+          to: 47,
           steps: migrationSteps(
             from33To34: (m, schema) async {
               await m.addColumn(schema.wallets, schema.wallets.decimals);
@@ -1196,16 +1199,25 @@ class FinanceDatabase extends _$FinanceDatabase {
             }),
           ),
         );
+        await repairFinanceDatabaseToV50(this);
       },
       beforeOpen: (details) async {
+        if (details.versionBefore == details.versionNow) {
+          await validateFinanceDatabaseSchema(this);
+          return;
+        }
         // This code exists because migration 42to43 may have not run correctly...
-        // See explanation in 41to42
-        try {
-          final m = createMigrator();
-          await m.addColumn(transactions, transactions.budgetFksExclude);
-          print("Migration successfully fixed budgetFksExclude");
-        } catch (e) {
-          // The column already existed
+        // See explanation in 41to42. Only legacy upgrades before 43 can lack it.
+        if (details.hadUpgrade &&
+            details.versionBefore != null &&
+            details.versionBefore! < 43) {
+          try {
+            final m = createMigrator();
+            await m.addColumn(transactions, transactions.budgetFksExclude);
+            print("Migration successfully fixed budgetFksExclude");
+          } catch (e) {
+            // The column already existed
+          }
         }
 
         if (details.hadUpgrade && details.versionBefore != null) {
@@ -1287,6 +1299,7 @@ class FinanceDatabase extends _$FinanceDatabase {
             }
           }
         }
+        await validateFinanceDatabaseSchema(this);
       },
     );
   }
@@ -1327,6 +1340,7 @@ class FinanceDatabase extends _$FinanceDatabase {
 
   Future<void> deleteEverything() {
     return transaction(() async {
+      await customStatement('DELETE FROM transaction_to_tag_links');
       for (final table in allTables) {
         await delete(table).go();
       }
@@ -2767,6 +2781,7 @@ class FinanceDatabase extends _$FinanceDatabase {
     wallet = wallet.copyWith(
         dateTimeModified: Value(customDateTimeModified ?? DateTime.now()));
     WalletsCompanion companionToInsert = wallet.toCompanion(true);
+    final WalletsCompanion companionToUpdate = wallet.toCompanion(false);
 
     if (insert) {
       // Use auto incremented ID when inserting
@@ -2776,8 +2791,10 @@ class FinanceDatabase extends _$FinanceDatabase {
       );
     }
 
-    return into(wallets)
-        .insert((companionToInsert), mode: InsertMode.insertOrReplace);
+    return into(wallets).insert(
+      companionToInsert,
+      onConflict: DoUpdate((_) => companionToUpdate),
+    );
   }
 
   //create or update a new objective
@@ -2787,6 +2804,8 @@ class FinanceDatabase extends _$FinanceDatabase {
     objective = objective.copyWith(
         dateTimeModified: Value(customDateTimeModified ?? DateTime.now()));
     ObjectivesCompanion companionToInsert = objective.toCompanion(true);
+    final ObjectivesCompanion companionToUpdate =
+        objective.toCompanion(false);
 
     if (insert) {
       // Use auto incremented ID when inserting
@@ -2828,8 +2847,10 @@ class FinanceDatabase extends _$FinanceDatabase {
       // }
     }
 
-    return into(objectives)
-        .insert((companionToInsert), mode: InsertMode.insertOrReplace);
+    return into(objectives).insert(
+      companionToInsert,
+      onConflict: DoUpdate((_) => companionToUpdate),
+    );
   }
 
   //create or update a new wallet
@@ -2839,6 +2860,8 @@ class FinanceDatabase extends _$FinanceDatabase {
         scannerTemplate.copyWith(dateTimeModified: Value(DateTime.now()));
     ScannerTemplatesCompanion companionToInsert =
         scannerTemplate.toCompanion(true);
+    final ScannerTemplatesCompanion companionToUpdate =
+        scannerTemplate.toCompanion(false);
 
     if (insert) {
       // Use auto incremented ID when inserting
@@ -2846,8 +2869,10 @@ class FinanceDatabase extends _$FinanceDatabase {
           companionToInsert.copyWith(scannerTemplatePk: Value.absent());
     }
 
-    return into(scannerTemplates)
-        .insert((companionToInsert), mode: InsertMode.insertOrReplace);
+    return into(scannerTemplates).insert(
+      companionToInsert,
+      onConflict: DoUpdate((_) => companionToUpdate),
+    );
   }
 
   Future<int> createOrUpdateCategoryLimit(CategoryBudgetLimit categoryLimit,
@@ -2863,6 +2888,8 @@ class FinanceDatabase extends _$FinanceDatabase {
 
     CategoryBudgetLimitsCompanion companionToInsert =
         categoryLimit.toCompanion(true);
+    final CategoryBudgetLimitsCompanion companionToUpdate =
+        categoryLimit.toCompanion(false);
 
     if (insert) {
       // Use auto incremented ID when inserting
@@ -2870,8 +2897,10 @@ class FinanceDatabase extends _$FinanceDatabase {
           companionToInsert.copyWith(categoryLimitPk: Value.absent());
     }
 
-    return into(categoryBudgetLimits)
-        .insert((companionToInsert), mode: InsertMode.insertOrReplace);
+    return into(categoryBudgetLimits).insert(
+      companionToInsert,
+      onConflict: DoUpdate((_) => companionToUpdate),
+    );
   }
 
   Stream<List<TransactionAssociatedTitleWithCategory>> watchAllAssociatedTitles(
@@ -3162,6 +3191,8 @@ class FinanceDatabase extends _$FinanceDatabase {
         associatedTitle.copyWith(dateTimeModified: Value(DateTime.now()));
     AssociatedTitlesCompanion companionToInsert =
         associatedTitle.toCompanion(true);
+    final AssociatedTitlesCompanion companionToUpdate =
+        associatedTitle.toCompanion(false);
 
     if (insert) {
       // Use auto incremented ID when inserting
@@ -3169,8 +3200,10 @@ class FinanceDatabase extends _$FinanceDatabase {
           companionToInsert.copyWith(associatedTitlePk: Value.absent());
     }
 
-    return into(associatedTitles)
-        .insert((companionToInsert), mode: InsertMode.insertOrReplace);
+    return into(associatedTitles).insert(
+      companionToInsert,
+      onConflict: DoUpdate((_) => companionToUpdate),
+    );
   }
 
   Future moveAssociatedTitle(
@@ -3239,7 +3272,13 @@ class FinanceDatabase extends _$FinanceDatabase {
     if (requiresUpdate) {
       print("Fixing order for budgets");
       await batch((batch) {
-        batch.insertAll(budgets, budgetsList, mode: InsertMode.replace);
+        for (Budget budget in budgetsList) {
+          batch.update(
+            budgets,
+            BudgetsCompanion(order: Value(budget.order)),
+            where: (t) => t.budgetPk.equals(budget.budgetPk),
+          );
+        }
       });
     }
     return true;
@@ -3264,7 +3303,13 @@ class FinanceDatabase extends _$FinanceDatabase {
     if (requiresUpdate) {
       print("Fixing order for objectives");
       await batch((batch) {
-        batch.insertAll(objectives, objectivesList, mode: InsertMode.replace);
+        for (Objective objective in objectivesList) {
+          batch.update(
+            objectives,
+            ObjectivesCompanion(order: Value(objective.order)),
+            where: (t) => t.objectivePk.equals(objective.objectivePk),
+          );
+        }
       });
     }
     return true;
@@ -3291,7 +3336,13 @@ class FinanceDatabase extends _$FinanceDatabase {
     if (requiresUpdate) {
       print("Fixing order for categories");
       await batch((batch) {
-        batch.insertAll(categories, categoriesList, mode: InsertMode.replace);
+        for (TransactionCategory category in categoriesList) {
+          batch.update(
+            categories,
+            CategoriesCompanion(order: Value(category.order)),
+            where: (t) => t.categoryPk.equals(category.categoryPk),
+          );
+        }
       });
     }
     return true;
@@ -3314,7 +3365,13 @@ class FinanceDatabase extends _$FinanceDatabase {
     if (requiresUpdate) {
       print("Fixing order for wallets");
       await batch((batch) {
-        batch.insertAll(wallets, walletsList, mode: InsertMode.replace);
+        for (TransactionWallet wallet in walletsList) {
+          batch.update(
+            wallets,
+            WalletsCompanion(order: Value(wallet.order)),
+            where: (t) => t.walletPk.equals(wallet.walletPk),
+          );
+        }
       });
     }
     return true;
@@ -3373,8 +3430,15 @@ class FinanceDatabase extends _$FinanceDatabase {
     if (requiresUpdate) {
       print("Fixing order for titles");
       await batch((batch) {
-        batch.insertAll(associatedTitles, associatedTitlesList,
-            mode: InsertMode.replace);
+        for (TransactionAssociatedTitle associatedTitle
+            in associatedTitlesList) {
+          batch.update(
+            associatedTitles,
+            AssociatedTitlesCompanion(order: Value(associatedTitle.order)),
+            where: (t) => t.associatedTitlePk
+                .equals(associatedTitle.associatedTitlePk),
+          );
+        }
       });
     }
 
@@ -3388,17 +3452,21 @@ class FinanceDatabase extends _$FinanceDatabase {
               ..orderBy([(t) => OrderingTerm.asc(t.order)]))
             .get();
     if (direction == -1 || direction == 1) {
-      List<TransactionAssociatedTitle> associatedTitlesNeedUpdating = [];
-      for (TransactionAssociatedTitle associatedTitle in associatedTitlesList) {
-        if (associatedTitle.order >= pastIndexIncluding)
-          associatedTitlesNeedUpdating.add(associatedTitle.copyWith(
-            order: associatedTitle.order + direction,
-            dateTimeModified: Value(DateTime.now()),
-          ));
-      }
       await batch((batch) {
-        batch.insertAll(associatedTitles, associatedTitlesNeedUpdating,
-            mode: InsertMode.replace);
+        for (TransactionAssociatedTitle associatedTitle
+            in associatedTitlesList) {
+          if (associatedTitle.order >= pastIndexIncluding) {
+            batch.update(
+              associatedTitles,
+              AssociatedTitlesCompanion(
+                order: Value(associatedTitle.order + direction),
+                dateTimeModified: Value(DateTime.now()),
+              ),
+              where: (t) => t.associatedTitlePk
+                  .equals(associatedTitle.associatedTitlePk),
+            );
+          }
+        }
       });
     } else {
       return false;
@@ -3607,6 +3675,7 @@ class FinanceDatabase extends _$FinanceDatabase {
 
     transaction = transaction.copyWith(dateTimeModified: Value(DateTime.now()));
     TransactionsCompanion companionToInsert = transaction.toCompanion(true);
+    TransactionsCompanion companionToUpdate = transaction.toCompanion(false);
 
     if (insert) {
       // Use auto incremented ID when inserting
@@ -3616,10 +3685,13 @@ class FinanceDatabase extends _$FinanceDatabase {
 
     if (insert == false && transaction.methodAdded == MethodAdded.preview) {
       companionToInsert = companionToInsert.copyWith(methodAdded: Value(null));
+      companionToUpdate = companionToUpdate.copyWith(methodAdded: Value(null));
     }
 
-    return into(transactions)
-        .insert((companionToInsert), mode: InsertMode.insertOrReplace);
+    return into(transactions).insert(
+      companionToInsert,
+      onConflict: DoUpdate((_) => companionToUpdate),
+    );
   }
 
   // ************************************************************
@@ -3629,8 +3701,8 @@ class FinanceDatabase extends _$FinanceDatabase {
   // ************************************************************
 
   Future<bool> processSyncLogs(List<SyncLog> syncLogs) async {
-    // We want InsertMode.insertOrReplace because
-    // if null values are inserted we want to overwrite it with a null
+    // Upsert full companions so explicit nulls overwrite old values without
+    // deleting and re-inserting rows (which would reset official-only columns).
     // For example when a transactions subCategoryPk is set to null
     // We need to set it to null, nt keep the default when syncing!
 
@@ -3697,13 +3769,18 @@ class FinanceDatabase extends _$FinanceDatabase {
                 ),
           );
         } else if (syncLog.deleteLogType == DeleteLogType.Transaction) {
+          final cutoff = syncLog.transactionDateTime ?? DateTime.now();
+          batch.customStatement(
+            'DELETE FROM transaction_to_tag_links WHERE transaction_pk = ? '
+            'AND EXISTS (SELECT 1 FROM transactions WHERE transaction_pk = ? '
+            'AND date_time_modified < ?)',
+            [syncLog.pk, syncLog.pk, cutoff.millisecondsSinceEpoch ~/ 1000],
+          );
           batch.deleteWhere(
             transactions,
             (tbl) =>
                 tbl.transactionPk.equals(syncLog.pk) &
-                tbl.dateTimeModified.isSmallerThanValue(
-                  syncLog.transactionDateTime ?? DateTime.now(),
-                ),
+                tbl.dateTimeModified.isSmallerThanValue(cutoff),
           );
         } else if (syncLog.deleteLogType ==
             DeleteLogType.TransactionAssociatedTitle) {
@@ -3737,8 +3814,14 @@ class FinanceDatabase extends _$FinanceDatabase {
                   syncLog.transactionDateTime ?? DateTime.now(),
                 ),
           );
-          batch.insert(wallets, syncLog.itemToUpdate,
-              mode: InsertMode.insertOrReplace);
+          final TransactionWallet transactionWalletItem =
+              syncLog.itemToUpdate as TransactionWallet;
+          batch.insert(
+            wallets,
+            transactionWalletItem.toCompanion(true),
+            onConflict: DoUpdate(
+                (_) => transactionWalletItem.toCompanion(false)),
+          );
         } else if (syncLog.updateLogType == UpdateLogType.TransactionCategory) {
           batch.update(
             categories,
@@ -3749,8 +3832,14 @@ class FinanceDatabase extends _$FinanceDatabase {
                   syncLog.transactionDateTime ?? DateTime.now(),
                 ),
           );
-          batch.insert(categories, syncLog.itemToUpdate,
-              mode: InsertMode.insertOrReplace);
+          final TransactionCategory transactionCategoryItem =
+              syncLog.itemToUpdate as TransactionCategory;
+          batch.insert(
+            categories,
+            transactionCategoryItem.toCompanion(true),
+            onConflict: DoUpdate(
+                (_) => transactionCategoryItem.toCompanion(false)),
+          );
         } else if (syncLog.updateLogType == UpdateLogType.Budget) {
           batch.update(
             budgets,
@@ -3761,8 +3850,14 @@ class FinanceDatabase extends _$FinanceDatabase {
                   syncLog.transactionDateTime ?? DateTime.now(),
                 ),
           );
-          batch.insert(budgets, syncLog.itemToUpdate,
-              mode: InsertMode.insertOrReplace);
+          final Budget budgetItem =
+              syncLog.itemToUpdate as Budget;
+          batch.insert(
+            budgets,
+            budgetItem.toCompanion(true),
+            onConflict: DoUpdate(
+                (_) => budgetItem.toCompanion(false)),
+          );
         } else if (syncLog.updateLogType == UpdateLogType.CategoryBudgetLimit) {
           batch.update(
             categoryBudgetLimits,
@@ -3773,8 +3868,14 @@ class FinanceDatabase extends _$FinanceDatabase {
                   syncLog.transactionDateTime ?? DateTime.now(),
                 ),
           );
-          batch.insert(categoryBudgetLimits, syncLog.itemToUpdate,
-              mode: InsertMode.insertOrReplace);
+          final CategoryBudgetLimit categoryBudgetLimitItem =
+              syncLog.itemToUpdate as CategoryBudgetLimit;
+          batch.insert(
+            categoryBudgetLimits,
+            categoryBudgetLimitItem.toCompanion(true),
+            onConflict: DoUpdate(
+                (_) => categoryBudgetLimitItem.toCompanion(false)),
+          );
         } else if (syncLog.updateLogType == UpdateLogType.Transaction) {
           batch.update(
             transactions,
@@ -3785,8 +3886,14 @@ class FinanceDatabase extends _$FinanceDatabase {
                   syncLog.transactionDateTime ?? DateTime.now(),
                 ),
           );
-          batch.insert(transactions, syncLog.itemToUpdate,
-              mode: InsertMode.insertOrReplace);
+          final Transaction transactionItem =
+              syncLog.itemToUpdate as Transaction;
+          batch.insert(
+            transactions,
+            transactionItem.toCompanion(true),
+            onConflict: DoUpdate(
+                (_) => transactionItem.toCompanion(false)),
+          );
         } else if (syncLog.updateLogType ==
             UpdateLogType.TransactionAssociatedTitle) {
           batch.update(
@@ -3798,8 +3905,14 @@ class FinanceDatabase extends _$FinanceDatabase {
                   syncLog.transactionDateTime ?? DateTime.now(),
                 ),
           );
-          batch.insert(associatedTitles, syncLog.itemToUpdate,
-              mode: InsertMode.insertOrReplace);
+          final TransactionAssociatedTitle transactionAssociatedTitleItem =
+              syncLog.itemToUpdate as TransactionAssociatedTitle;
+          batch.insert(
+            associatedTitles,
+            transactionAssociatedTitleItem.toCompanion(true),
+            onConflict: DoUpdate(
+                (_) => transactionAssociatedTitleItem.toCompanion(false)),
+          );
         } else if (syncLog.updateLogType == UpdateLogType.ScannerTemplate) {
           batch.update(
             scannerTemplates,
@@ -3810,8 +3923,14 @@ class FinanceDatabase extends _$FinanceDatabase {
                   syncLog.transactionDateTime ?? DateTime.now(),
                 ),
           );
-          batch.insert(scannerTemplates, syncLog.itemToUpdate,
-              mode: InsertMode.insertOrReplace);
+          final ScannerTemplate scannerTemplateItem =
+              syncLog.itemToUpdate as ScannerTemplate;
+          batch.insert(
+            scannerTemplates,
+            scannerTemplateItem.toCompanion(true),
+            onConflict: DoUpdate(
+                (_) => scannerTemplateItem.toCompanion(false)),
+          );
         } else if (syncLog.updateLogType == UpdateLogType.Objective) {
           batch.update(
             objectives,
@@ -3822,8 +3941,14 @@ class FinanceDatabase extends _$FinanceDatabase {
                   syncLog.transactionDateTime ?? DateTime.now(),
                 ),
           );
-          batch.insert(objectives, syncLog.itemToUpdate,
-              mode: InsertMode.insertOrReplace);
+          final Objective objectiveItem =
+              syncLog.itemToUpdate as Objective;
+          batch.insert(
+            objectives,
+            objectiveItem.toCompanion(true),
+            onConflict: DoUpdate(
+                (_) => objectiveItem.toCompanion(false)),
+          );
         }
       }
     });
@@ -3837,8 +3962,13 @@ class FinanceDatabase extends _$FinanceDatabase {
   Future<bool> updateBatchTransactionsOnly(
       List<Transaction> transactionsInserting) async {
     await batch((batch) {
-      batch.insertAll(transactions, transactionsInserting,
-          mode: InsertMode.insertOrReplace);
+      for (final row in transactionsInserting) {
+        batch.insert(
+          transactions,
+          row.toCompanion(true),
+          onConflict: DoUpdate((_) => row.toCompanion(false)),
+        );
+      }
     });
     return true;
   }
@@ -3864,8 +3994,13 @@ class FinanceDatabase extends _$FinanceDatabase {
   Future<bool> updateBatchWalletsOnly(
       List<TransactionWallet> walletsInserting) async {
     await batch((batch) {
-      batch.insertAll(wallets, walletsInserting,
-          mode: InsertMode.insertOrReplace);
+      for (final row in walletsInserting) {
+        batch.insert(
+          wallets,
+          row.toCompanion(true),
+          onConflict: DoUpdate((_) => row.toCompanion(false)),
+        );
+      }
     });
     return true;
   }
@@ -3873,8 +4008,13 @@ class FinanceDatabase extends _$FinanceDatabase {
   Future<bool> updateBatchCategoriesOnly(
       List<TransactionCategory> categoriesInserting) async {
     await batch((batch) {
-      batch.insertAll(categories, categoriesInserting,
-          mode: InsertMode.insertOrReplace);
+      for (final row in categoriesInserting) {
+        batch.insert(
+          categories,
+          row.toCompanion(true),
+          onConflict: DoUpdate((_) => row.toCompanion(false)),
+        );
+      }
     });
     return true;
   }
@@ -3882,8 +4022,13 @@ class FinanceDatabase extends _$FinanceDatabase {
   // This doesn't handle order of budgets!
   Future<bool> updateBatchBudgetsOnly(List<Budget> budgetsInserting) async {
     await batch((batch) {
-      batch.insertAll(budgets, budgetsInserting,
-          mode: InsertMode.insertOrReplace);
+      for (final row in budgetsInserting) {
+        batch.insert(
+          budgets,
+          row.toCompanion(true),
+          onConflict: DoUpdate((_) => row.toCompanion(false)),
+        );
+      }
     });
     return true;
   }
@@ -3891,8 +4036,13 @@ class FinanceDatabase extends _$FinanceDatabase {
   Future<bool> updateBatchCategoryLimitsOnly(
       List<CategoryBudgetLimit> limitsInserting) async {
     await batch((batch) {
-      batch.insertAll(categoryBudgetLimits, limitsInserting,
-          mode: InsertMode.insertOrReplace);
+      for (final row in limitsInserting) {
+        batch.insert(
+          categoryBudgetLimits,
+          row.toCompanion(true),
+          onConflict: DoUpdate((_) => row.toCompanion(false)),
+        );
+      }
     });
     return true;
   }
@@ -3900,8 +4050,13 @@ class FinanceDatabase extends _$FinanceDatabase {
   Future<bool> updateBatchObjectivesOnly(
       List<Objective> objectivesInserting) async {
     await batch((batch) {
-      batch.insertAll(objectives, objectivesInserting,
-          mode: InsertMode.insertOrReplace);
+      for (final row in objectivesInserting) {
+        batch.insert(
+          objectives,
+          row.toCompanion(true),
+          onConflict: DoUpdate((_) => row.toCompanion(false)),
+        );
+      }
     });
     return true;
   }
@@ -3919,8 +4074,13 @@ class FinanceDatabase extends _$FinanceDatabase {
   Future<bool> updateBatchAssociatedTitlesOnly(
       List<TransactionAssociatedTitle> associatedTitlesInserting) async {
     await batch((batch) {
-      batch.insertAll(associatedTitles, associatedTitlesInserting,
-          mode: InsertMode.insertOrReplace);
+      for (final row in associatedTitlesInserting) {
+        batch.insert(
+          associatedTitles,
+          row.toCompanion(true),
+          onConflict: DoUpdate((_) => row.toCompanion(false)),
+        );
+      }
     });
     return true;
   }
@@ -4050,6 +4210,7 @@ class FinanceDatabase extends _$FinanceDatabase {
     category = category.copyWith(
         dateTimeModified: Value(customDateTimeModified ?? DateTime.now()));
     CategoriesCompanion companionToInsert = category.toCompanion(true);
+    final CategoriesCompanion companionToUpdate = category.toCompanion(false);
 
     if (insert) {
       // Use auto incremented ID when inserting
@@ -4057,9 +4218,12 @@ class FinanceDatabase extends _$FinanceDatabase {
           companionToInsert.copyWith(categoryPk: Value.absent());
     }
 
-    // We need to ensure the value is set back to null, so insert/replace
-    int result = await into(categories)
-        .insert((companionToInsert), mode: InsertMode.insertOrReplace);
+    // Upsert preserves official-only columns while inserting defaults and
+    // updating explicit nulls.
+    int result = await into(categories).insert(
+      companionToInsert,
+      onConflict: DoUpdate((_) => companionToUpdate),
+    );
 
     if (updateSharedEntry)
       updateTransactionOnServerAfterChangingCategoryInformation(category);
@@ -4082,8 +4246,13 @@ class FinanceDatabase extends _$FinanceDatabase {
             budgetPk: sharedBudget.budgetPk,
             order: sharedBudget.order,
             pinned: sharedBudget.pinned);
-        return into(budgets).insertOnConflictUpdate(
-            sharedBudget.copyWith(dateTimeModified: Value(DateTime.now())));
+        final Budget updatedSharedBudget = sharedBudget
+            .copyWith(dateTimeModified: Value(DateTime.now()));
+        return into(budgets).insert(
+          updatedSharedBudget.toCompanion(true),
+          onConflict:
+              DoUpdate((_) => updatedSharedBudget.toCompanion(false)),
+        );
       } catch (e) {
         int numberOfBudgets = (await database.getAmountOfBudgets());
         // new entry is needed
@@ -4182,8 +4351,13 @@ class FinanceDatabase extends _$FinanceDatabase {
         sharedTransaction = sharedTransactions[0];
         sharedTransaction = transaction.copyWith(
             transactionPk: sharedTransaction.transactionPk);
-        return into(transactions).insertOnConflictUpdate(sharedTransaction
-            .copyWith(dateTimeModified: Value(DateTime.now())));
+        final Transaction updatedSharedTransaction =
+            sharedTransaction.copyWith(dateTimeModified: Value(DateTime.now()));
+        return into(transactions).insert(
+          updatedSharedTransaction.toCompanion(true),
+          onConflict:
+              DoUpdate((_) => updatedSharedTransaction.toCompanion(false)),
+        );
       } catch (e) {
         print(e.toString());
         // new entry is needed
@@ -4207,12 +4381,8 @@ class FinanceDatabase extends _$FinanceDatabase {
               ..where((t) => t.sharedKey.equals(sharedTransactionKey)))
             .get())
         .first;
-    await createDeleteLog(
-        DeleteLogType.Transaction, transactionToDelete.transactionPk);
-    return (delete(transactions)
-          ..where(
-              (t) => t.transactionPk.equals(transactionToDelete.transactionPk)))
-        .go();
+    return _deleteTransactionsAtomically(
+        transactionPks: [transactionToDelete.transactionPk]);
   }
 
   Future<List<Transaction>> get allTransactions => select(transactions).get();
@@ -4284,6 +4454,7 @@ class FinanceDatabase extends _$FinanceDatabase {
 
     budget = budget.copyWith(dateTimeModified: Value(DateTime.now()));
     BudgetsCompanion companionToInsert = budget.toCompanion(true);
+    final BudgetsCompanion companionToUpdate = budget.toCompanion(false);
 
     if (insert) {
       // Use auto incremented ID when inserting
@@ -4302,8 +4473,10 @@ class FinanceDatabase extends _$FinanceDatabase {
       // }
     }
 
-    return into(budgets)
-        .insert((companionToInsert), mode: InsertMode.insertOrReplace);
+    return into(budgets).insert(
+      companionToInsert,
+      onConflict: DoUpdate((_) => companionToUpdate),
+    );
   }
 
   // get category given key
@@ -4906,6 +5079,87 @@ class FinanceDatabase extends _$FinanceDatabase {
         .go();
   }
 
+  Iterable<List<T>> _chunks<T>(List<T> items, [int size = 500]) sync* {
+    for (var start = 0; start < items.length; start += size) {
+      final end = start + size < items.length ? start + size : items.length;
+      yield items.sublist(start, end);
+    }
+  }
+
+  // Delete tag links before deleting their transactions so orphaned rows
+  // cannot survive deletion (the restored official schema has no triggers).
+  Future<void> _deleteTransactionTagLinks(
+      Iterable<String> transactionPks) async {
+    final pks = transactionPks.toList(growable: false);
+    for (final chunk in _chunks(pks)) {
+      final placeholders = List.filled(chunk.length, '?').join(', ');
+      await customStatement(
+          'DELETE FROM transaction_to_tag_links WHERE transaction_pk IN ($placeholders)',
+          chunk);
+    }
+  }
+
+  Future<void> _insertDeleteLogsOnly(
+      DeleteLogType type, List<String> deletedPks) async {
+    if (deletedPks.isEmpty) return;
+    await batch((batch) {
+      batch.insertAll(
+        deleteLogs,
+        deletedPks.map((deletedPk) => DeleteLogsCompanion.insert(
+              type: type,
+              entryPk: deletedPk,
+              dateTimeModified: Value(DateTime.now()),
+            )),
+        mode: InsertMode.replace,
+      );
+    });
+  }
+
+  // Atomic delete log + tag link + transaction removal, shared by all callers.
+  Future<int> _deleteTransactionsAtomically({
+    List<String>? transactionPks,
+    Expression<bool> Function($TransactionsTable tbl)? where,
+  }) async {
+    assert(transactionPks != null || where != null);
+    final List<Transaction> fetchedTransactions = [];
+    final int deleted = await transaction(() async {
+      List<String> pks;
+      if (where != null) {
+        final matches = await (select(transactions)..where(where)).get();
+        fetchedTransactions.addAll(matches);
+        pks = matches
+            .map((transaction) => transaction.transactionPk)
+            .toList(growable: false);
+      } else {
+        pks = transactionPks!.toList(growable: false);
+        for (final chunk in _chunks(pks)) {
+          fetchedTransactions.addAll(await (select(transactions)
+                ..where((tbl) => tbl.transactionPk.isIn(chunk)))
+              .get());
+        }
+      }
+      if (pks.isEmpty) return 0;
+
+      await _insertDeleteLogsOnly(DeleteLogType.Transaction, pks);
+      await _deleteTransactionTagLinks(pks);
+      var count = 0;
+      for (final chunk in _chunks(pks)) {
+        count += await (delete(transactions)
+              ..where((tbl) => tbl.transactionPk.isIn(chunk)))
+            .go();
+      }
+      return count;
+    });
+
+    if (fetchedTransactions.isNotEmpty) {
+      for (final transaction in fetchedTransactions) {
+        addTransactionToRecentlyDeleted(transaction, save: false);
+      }
+      await saveRecentlyDeletedTransactions();
+    }
+    return deleted;
+  }
+
   //delete transaction given key
   Future deleteTransaction(String transactionPk,
       {bool updateSharedEntry = true}) async {
@@ -4922,10 +5176,7 @@ class FinanceDatabase extends _$FinanceDatabase {
         sendTransactionDelete(transactionToDelete, budget);
       }
     }
-    await createDeleteLog(DeleteLogType.Transaction, transactionPk);
-    return (delete(transactions)
-          ..where((t) => t.transactionPk.equals(transactionPk)))
-        .go();
+    return _deleteTransactionsAtomically(transactionPks: [transactionPk]);
   }
 
   Future deleteTransactions(List<String> transactionPks,
@@ -4946,10 +5197,7 @@ class FinanceDatabase extends _$FinanceDatabase {
       }
     }
 
-    await createDeleteLogs(DeleteLogType.Transaction, transactionPks);
-    return (delete(transactions)
-          ..where((t) => t.transactionPk.isIn(transactionPks)))
-        .go();
+    return _deleteTransactionsAtomically(transactionPks: transactionPks);
   }
 
   Future forceDeleteBudgets(List<String> budgetPks) async {
@@ -5031,16 +5279,10 @@ class FinanceDatabase extends _$FinanceDatabase {
   }
 
   //delete transactions that belong to specific category key
-  Future deleteCategoryTransactions(String categoryPk) async {
-    List<Transaction> transactionsToDelete = await (select(transactions)
-          ..where((t) => t.categoryFk.equals(categoryPk)))
-        .get();
-    List<String> transactionPks = transactionsToDelete
-        .map((transaction) => transaction.transactionPk)
-        .toList();
-    await createDeleteLogs(DeleteLogType.Transaction, transactionPks);
-    return (delete(transactions)..where((t) => t.categoryFk.equals(categoryPk)))
-        .go();
+  Future deleteCategoryTransactions(String categoryPk) {
+    return _deleteTransactionsAtomically(
+      where: (t) => t.categoryFk.equals(categoryPk),
+    );
   }
 
   //delete associatedTitles that belong to specific category key
@@ -5326,17 +5568,10 @@ class FinanceDatabase extends _$FinanceDatabase {
   }
 
   //delete transactions that belong to specific wallet key
-  Future deleteWalletsTransactions(String walletPk) async {
-    List<Transaction> transactionPkForDelete = await (select(transactions)
-          ..where((tbl) {
-            return tbl.walletFk.equals(walletPk);
-          }))
-        .get();
-    List<String> transactionPks =
-        transactionPkForDelete.map((t) => t.transactionPk).toList();
-    await createDeleteLogs(DeleteLogType.Transaction, transactionPks);
-    return (delete(transactions)..where((t) => t.walletFk.equals(walletPk)))
-        .go();
+  Future deleteWalletsTransactions(String walletPk) {
+    return _deleteTransactionsAtomically(
+      where: (tbl) => tbl.walletFk.equals(walletPk),
+    );
   }
 
   //delete associated title given key

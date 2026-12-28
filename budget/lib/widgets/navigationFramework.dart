@@ -302,10 +302,53 @@ GlobalKey<RenderHomePageWidgetsState> renderHomePageWidgetsKey = GlobalKey();
 late bool entireAppLoaded;
 bool runningCloudFunctions = false;
 bool errorSigningInDuringCloud = false;
+
+Future<void> runOptionalStartupTask(
+    String name, Future<void> Function() task) async {
+  try {
+    await task();
+  } catch (e) {
+    print("Optional startup task '" + name + "' failed: " + e.toString());
+  }
+}
+
+Future<void> refreshExchangeRatesInBackground({
+  Future<bool> Function()? fetchRates,
+  void Function(Object error)? onError,
+}) async {
+  try {
+    await (fetchRates ?? getExchangeRates)();
+  } catch (e) {
+    if (onError != null) {
+      onError(e);
+    } else {
+      print("Error refreshing exchange rates in background: " + e.toString());
+    }
+  }
+}
+
+Future<void> runAutomaticDatabaseCleanup({
+  required Future<Object?> Function() deleteWanderingTransactions,
+  required Future<Object?> Function() deleteWanderingTitles,
+  required Future<Object?> Function() fixDuplicateAssociatedTitles,
+  bool? localOnlyAndroidOverride,
+}) async {
+  if (localOnlyAndroidOverride ?? localOnlyAndroid) return;
+  await deleteWanderingTransactions();
+  await deleteWanderingTitles();
+  await fixDuplicateAssociatedTitles();
+}
+
 Future<bool> runAllCloudFunctions(BuildContext context,
-    {bool forceSignIn = false}) async {
+    {bool forceSignIn = false,
+    bool? localOnlyAndroidOverride,
+    Future<bool> Function()? fetchRates}) async {
   // A restored backup may still contain cloud flags. Rates need no login.
-  if (localOnlyAndroid) return getExchangeRates();
+  if (localOnlyAndroidOverride ?? localOnlyAndroid) {
+    // Never block startup on the exchange-rate request; refresh in background.
+    refreshExchangeRatesInBackground(fetchRates: fetchRates);
+    return true;
+  }
   print("Running All Cloud Functions");
   runningCloudFunctions = true;
   errorSigningInDuringCloud = false;
@@ -415,48 +458,90 @@ class PageNavigationFrameworkState extends State<PageNavigationFramework> {
           Theme.of(context).extension<AppColors>(),
           Theme.of(context).brightness));
 
-      bool isDatabaseCorruptedPopupShown = openDatabaseCorruptedPopup(context);
+      bool isDatabaseCorruptedPopupShown = false;
+      await runOptionalStartupTask("database corruption check", () async {
+        isDatabaseCorruptedPopupShown = openDatabaseCorruptedPopup(context);
+      });
       if (isDatabaseCorruptedPopupShown) return;
 
-      await initializeNotificationsPlatform();
-
-      bool isChangelogShown = showChangelog(context);
-      bool isRatingPopupShown = false;
-      if (isChangelogShown == false) {
-        isRatingPopupShown = openRatingPopupCheck(context);
+      if (!localOnlyAndroid) {
+        await runOptionalStartupTask(
+            "notifications platform", initializeNotificationsPlatform);
       }
 
-      await setDailyNotifications(context);
-      await initializeDefaultDatabase();
-      runNotificationPayLoads(context);
-      runQuickActionsPayLoads(context);
-      initializeLocalizedMonthNames();
-      initializeStoreAndPurchases(
-          context: context, popRouteWithPurchase: false);
+      bool isChangelogShown = false;
+      await runOptionalStartupTask("changelog", () async {
+        isChangelogShown = showChangelog(context);
+      });
+      bool isRatingPopupShown = false;
+      if (!localOnlyAndroid && isChangelogShown == false) {
+        await runOptionalStartupTask("rating popup", () async {
+          isRatingPopupShown = openRatingPopupCheck(context);
+        });
+      }
+
+      if (!localOnlyAndroid) {
+        await runOptionalStartupTask(
+            "daily notifications", () => setDailyNotifications(context));
+      }
+      await runOptionalStartupTask(
+          "default database", initializeDefaultDatabase);
+      runOptionalStartupTask(
+          "notification payloads", () => runNotificationPayLoads(context));
+      runOptionalStartupTask(
+          "quick actions", () => runQuickActionsPayLoads(context));
+      try {
+        initializeLocalizedMonthNames();
+      } catch (e) {
+        print("Optional startup task 'localized month names' failed: " +
+            e.toString());
+      }
+      runOptionalStartupTask("store", () async {
+        await initializeStoreAndPurchases(
+            context: context, popRouteWithPurchase: false);
+      });
 
       if (entireAppLoaded == false) {
-        await runAllCloudFunctions(context);
+        await runOptionalStartupTask(
+            "cloud/rates refresh", () => runAllCloudFunctions(context));
       }
 
       // Do this after cloud functions attempt (i.e. if user is not signed in we can show it)
       if (isRatingPopupShown == false && isChangelogShown == false) {
-        openBackupReminderPopupCheck(context);
+        await runOptionalStartupTask("backup reminder", () async {
+          openBackupReminderPopupCheck(context);
+        });
       }
 
       // Mark subscriptions as paid AFTER syncing with cloud
       // Maybe another device already marked them as paid
-      await markSubscriptionsAsPaid(context);
-      await markUpcomingAsPaid();
+      await runOptionalStartupTask(
+          "mark subscriptions paid", () => markSubscriptionsAsPaid(context));
+      await runOptionalStartupTask("mark upcoming paid", markUpcomingAsPaid);
 
       // Should do this after syncing and after the subscriptions/upcoming transactions auto paid for
       // The upcoming transactions may have been modified after a sync
-      await setUpcomingNotifications(context);
+      if (!localOnlyAndroid) {
+        await runOptionalStartupTask(
+            "upcoming notifications", () => setUpcomingNotifications(context));
+      }
 
-      await database.deleteWanderingTransactions();
-      await database.deleteWanderingTitles();
-      await database.fixDuplicateAssociatedTitles();
+      await runOptionalStartupTask("automatic database cleanup", () async {
+        await runAutomaticDatabaseCleanup(
+          deleteWanderingTransactions: database.deleteWanderingTransactions,
+          deleteWanderingTitles: database.deleteWanderingTitles,
+          fixDuplicateAssociatedTitles: database.fixDuplicateAssociatedTitles,
+        );
+      });
 
       entireAppLoaded = true;
+      if (localOnlyAndroid) {
+        runOptionalStartupTask("notification scheduling", () async {
+          if (!await initializeNotificationsPlatform() || !mounted) return;
+          await setDailyNotifications(context);
+          if (mounted) await setUpcomingNotifications(context);
+        });
+      }
 
       print("Entire app loaded");
 

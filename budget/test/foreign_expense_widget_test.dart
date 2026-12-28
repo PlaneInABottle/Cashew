@@ -10,17 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-class _FileAssetLoader extends AssetLoader {
-  const _FileAssetLoader();
-
-  @override
-  Future<Map<String, dynamic>?> load(String path, Locale locale) async {
-    final file = File(
-      'assets/translations/generated/${locale.languageCode}.json',
-    );
-    return jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
-  }
-}
+import 'file_asset_loader.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -57,7 +47,7 @@ void main() {
       fallbackLocale: const Locale('en'),
       startLocale: locale,
       saveLocale: false,
-      assetLoader: const _FileAssetLoader(),
+      assetLoader: const FileAssetLoader(),
       useFallbackTranslations: true,
       child: Builder(
         builder: (context) => MaterialApp(

@@ -44,7 +44,9 @@ class _EditAssociatedTitlesPageState extends State<EditAssociatedTitlesPage> {
   @override
   void initState() {
     Future.delayed(Duration.zero, () async {
-      await database.fixDuplicateAssociatedTitles();
+      if (!localOnlyAndroid) {
+        await database.fixDuplicateAssociatedTitles();
+      }
       await database.fixOrderAssociatedTitles();
     });
     super.initState();

@@ -1,4 +1,5 @@
 // web.dart
+export 'package:budget/database/database_restore_result.dart';
 import 'dart:typed_data';
 import 'package:budget/database/binary_string_conversion.dart';
 import 'package:budget/struct/databaseGlobal.dart';
@@ -39,6 +40,14 @@ Future<DBFileInfo> getCurrentDBFileInfo() async {
   return DBFileInfo(dbFileBytes, mediaStream);
 }
 
+Future<DatabaseRestoreResult> restoreNativeDatabase(
+  Uint8List dataStore, {
+  Future<void> Function()? beforeCommit,
+}) async =>
+    const DatabaseRestoreResult.failure(
+      DatabaseRestoreError.unsupportedPlatform,
+    );
+
 Future overwriteDefaultDB(Uint8List dataStore) async {
   bool supportIndexedDb = await DriftWebStorage.supportsIndexedDb();
   if (supportIndexedDb) {
@@ -78,12 +87,11 @@ class InMemoryWebStorage implements DriftWebStorage {
   }
 }
 
-
 // Notes:
 // While looking for a solution to sync the web database without making a copy in local storage
 // https://github.com/simolus3/drift/discussions/1082
 // InMemoryWebStorage is the solution!
-// And 
+// And
 // https://github.com/simolus3/drift/discussions/2120
 // DriftWebStorage storage = await DriftWebStorage.indexedDbIfSupported('db');
 // await storage.open();

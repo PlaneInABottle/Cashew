@@ -83,7 +83,6 @@ class RootBundleAssetLoaderCustomLocaleLoader extends RootBundleAssetLoader {
   @override
   String getLocalePath(String basePath, Locale locale) {
     print("Initial Locale: " + locale.toString());
-    print("App Settings Locale: " + appStateSettings["locale"]);
     if (supportedLocales["zh_Hant"] == locale ||
         appStateSettings["locale"] == "zh_Hant") {
       locale = supportedLocales["zh_Hant"] ?? Locale(locale.languageCode);

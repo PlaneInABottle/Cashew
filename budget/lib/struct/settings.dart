@@ -9,6 +9,7 @@ import 'package:budget/widgets/textWidgets.dart';
 import 'package:budget/widgets/transactionEntry/transactionEntry.dart';
 import 'package:budget/widgets/watchAllWallets.dart';
 import 'package:drift/isolate.dart';
+import 'package:budget/struct/navBarIconsData.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:budget/struct/databaseGlobal.dart';
 import 'package:budget/struct/defaultPreferences.dart';
@@ -29,16 +30,41 @@ String databaseCorruptedError = "";
 bool isDatabaseImportedOnThisSession = false;
 PackageInfo? packageInfoGlobal;
 
+Future<bool> hasPendingLocalRestore(FinanceDatabase db) async => (await db
+        .customSelect(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='pending_local_restore'")
+        .get())
+    .isNotEmpty;
+
+Future<void> finishLocalRestore(FinanceDatabase db) =>
+    db.customStatement('DROP TABLE pending_local_restore');
+
+void applyLocalOnlySettings(Map<String, dynamic> settings) {
+  // A cloud-enabled export must not activate shared-record rewrite paths.
+  for (final key in const [
+    'sharedBudgets',
+    'backupSync',
+    'syncEveryChange',
+    'forceAutoLogin',
+    'hasSignedIn',
+    'emailScanning',
+    'emailScanningPullToRefresh',
+  ]) {
+    settings[key] = false;
+  }
+}
+
 Future<bool> initializeSettings() async {
   packageInfoGlobal = await PackageInfo.fromPlatform();
 
   Map<String, dynamic> userSettings = await getUserSettings();
-  if (userSettings["databaseJustImported"] == true) {
+  final pendingRestore =
+      localOnlyAndroid && await hasPendingLocalRestore(database);
+  if (pendingRestore || userSettings["databaseJustImported"] == true) {
     isDatabaseImportedOnThisSession = true;
     try {
       print("Settings were loaded from backup, trying to restore");
       String storedSettings = (await database.getSettings()).settingsJSON;
-      await sharedPreferences.setString('userSettings', storedSettings);
       userSettings = json.decode(storedSettings);
       //we need to load any defaults to migrate if on an older version backup restores
       //Set to defaults if a new setting is added, but no entry saved
@@ -55,6 +81,7 @@ Future<bool> initializeSettings() async {
       userSettings["databaseJustImported"] = false;
       print("Settings were restored");
     } catch (e) {
+      if (localOnlyAndroid) rethrow;
       print("Error restoring imported settings " + e.toString());
       if (e is DriftRemoteException) {
         if (e.remoteCause
@@ -74,6 +101,7 @@ Future<bool> initializeSettings() async {
     }
   }
 
+  if (localOnlyAndroid) applyLocalOnlySettings(userSettings);
   appStateSettings = userSettings;
   print(
       "App settings loaded: if logging is enabled, logs will now be captured");
@@ -83,7 +111,9 @@ Future<bool> initializeSettings() async {
     appStateSettings["accentColor"] = await getAccentColorSystemString();
   }
 
-  await attemptToMigrateSetLongTermLoansAmountTo0();
+  // The Android fork starts after the legacy loan conversion. A missing
+  // preference in another app's export is not evidence that loans need rewriting.
+  if (!localOnlyAndroid) await attemptToMigrateSetLongTermLoansAmountTo0();
   attemptToMigrateCustomNumberFormattingSettings();
 
   // Disable sync every change is not on web
@@ -128,12 +158,21 @@ Future<bool> initializeSettings() async {
 
   Map<String, dynamic> defaultPreferences = await getDefaultPreferences();
 
+  for (int i = 0; i < 3; i++) {
+    final key = 'customNavBarShortcut$i';
+    if (!navBarIconsData.containsKey(appStateSettings[key])) {
+      appStateSettings[key] = defaultPreferences[key];
+    }
+  }
   fixHomePageOrder(defaultPreferences, "homePageOrder");
   fixHomePageOrder(defaultPreferences, "homePageOrderFullScreen");
 
-  // save settings
-  await sharedPreferences.setString(
+  final saved = await sharedPreferences.setString(
       "userSettings", json.encode(appStateSettings));
+  if (pendingRestore) {
+    if (!saved) throw StateError('Could not save restored settings');
+    await finishLocalRestore(database);
+  }
 
   try {
     globalCollapsedFutureID.value = (jsonDecode(

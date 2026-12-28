@@ -1,4 +1,6 @@
 // native.dart
+export 'package:budget/database/database_restore_result.dart';
+import 'package:budget/database/native_database_restore.dart';
 import 'package:budget/database/tables.dart';
 import 'package:budget/struct/databaseGlobal.dart';
 import 'package:drift/native.dart';
@@ -24,22 +26,51 @@ Future<FinanceDatabase> constructDb(String dbName,
 }
 
 Future<DBFileInfo> getCurrentDBFileInfo() async {
-  Uint8List dbFileBytes;
-  late Stream<List<int>> mediaStream;
+  return snapshotDatabase(database, await getApplicationDocumentsDirectory());
+}
 
+Future<DBFileInfo> snapshotDatabase(
+    FinanceDatabase db, Directory directory) async {
+  // Reading the live file directly can miss committed WAL pages.
+  final temporary = await directory.createTemp('export-');
+  try {
+    final file = File(p.join(temporary.path, 'backup.sqlite'));
+    await db.customStatement('VACUUM INTO ?', [file.path]);
+    final bytes = await file.readAsBytes();
+    return DBFileInfo(bytes, Stream<List<int>>.value(bytes));
+  } finally {
+    await temporary.delete(recursive: true);
+  }
+}
+
+Future<DatabaseRestoreResult> restoreNativeDatabase(
+  Uint8List dataStore, {
+  Future<void> Function()? beforeCommit,
+}) async {
   final dbFolder = await getApplicationDocumentsDirectory();
-  final dbFile = File(p.join(dbFolder.path, 'db.sqlite'));
-  //print("FILE SIZE:" + (dbFile.lengthSync() / 1e+6).toString());
-  dbFileBytes = await dbFile.readAsBytes();
-  mediaStream = Stream.value(List<int>.from(dbFileBytes));
-
-  return DBFileInfo(dbFileBytes, mediaStream);
+  final result = await NativeDatabaseRestoreService(
+    databaseDirectory: dbFolder,
+    databaseFileName: 'db.sqlite',
+    markSettingsPending: Platform.isAndroid,
+    closeActiveDatabase: () async {
+      await database.close();
+    },
+    beforeCommit: beforeCommit,
+  ).restore(dataStore);
+  if (result.ok) {
+    // we need to be able to sync with others after the restore
+    try {
+      await sharedPreferences.setString("dateOfLastSyncedWithClient", "{}");
+    } catch (_) {}
+  }
+  return result;
 }
 
 Future overwriteDefaultDB(Uint8List dataStore) async {
-  final dbFolder = await getApplicationDocumentsDirectory();
-  final dbFile = File(p.join(dbFolder.path, 'db.sqlite'));
-  await dbFile.writeAsBytes(dataStore);
-  // we need to be able to sync with others after the restore
-  await sharedPreferences.setString("dateOfLastSyncedWithClient", "{}");
+  final result = await restoreNativeDatabase(dataStore);
+  if (!result.ok) {
+    throw DatabaseRestoreException(
+      result.failure ?? DatabaseRestoreError.commitFailed,
+    );
+  }
 }

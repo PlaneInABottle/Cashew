@@ -503,11 +503,16 @@ Future<bool> initializeNotificationsPlatform() async {
   if (kIsWeb || Platform.isLinux) {
     return false;
   }
-  bool result = await checkNotificationsPermissionAll();
-  if (result) {
-    print("Notifications initialized");
-    return true;
-  } else {
+  try {
+    bool result = await checkNotificationsPermissionAll();
+    if (result) {
+      print("Notifications initialized");
+      return true;
+    } else {
+      return false;
+    }
+  } catch (e) {
+    print("Error initializing notifications platform: " + e.toString());
     return false;
   }
 }

@@ -13,34 +13,58 @@ loadCurrencyJSON() async {
       await rootBundle.loadString('assets/static/generated/currencies.json'));
 }
 
-Future<bool> getExchangeRates() async {
+Future<bool> getExchangeRates({
+  http.Client? client,
+  Duration timeout = const Duration(seconds: 8),
+}) async {
   print("Getting exchange rates for current wallets");
   // List<String?> uniqueCurrencies =
   //     await database.getUniqueCurrenciesFromWallets();
   final Map<String, dynamic> cachedCurrencyExchange;
+  final String? cachedCurrencyExchangeDate;
+  final http.Client httpClient = client ?? http.Client();
   try {
     Uri url = Uri.parse(
         "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.min.json");
-    dynamic response = await http.get(url);
+    http.Response response = await httpClient.get(url).timeout(timeout);
     if (response.statusCode != 200) return false;
     final payload = json.decode(response.body);
-    cachedCurrencyExchange = payload['usd'];
-    if (cachedCurrencyExchange.isEmpty) return false;
+    if (payload is! Map<String, dynamic>) return false;
+    final rates = payload['usd'];
+    if (rates is! Map<String, dynamic>) return false;
+    cachedCurrencyExchange = rates;
+    if (rates.isEmpty ||
+        rates.values.any((v) => v is! num || !v.isFinite || v <= 0)) {
+      return false;
+    }
     // Persist the provider date together with its rates, not the refresh time.
     final date = payload['date'];
-    appStateSettings['cachedCurrencyExchangeDate'] =
+    cachedCurrencyExchangeDate =
         date is String && DateTime.tryParse(date) != null ? date : null;
   } catch (e) {
     print("Error getting currency rates: " + e.toString());
     return false;
+  } finally {
+    if (client == null) httpClient.close();
   }
-  // print(cachedCurrencyExchange);
-  await updateSettings(
-    "cachedCurrencyExchange",
-    cachedCurrencyExchange,
-    updateGlobalState:
-        appStateSettings["cachedCurrencyExchange"].keys.length <= 0,
-  );
+  // Keep any existing cache untouched until a complete, valid response arrived.
+  final previousExchange = appStateSettings["cachedCurrencyExchange"];
+  final previousExchangeDate = appStateSettings["cachedCurrencyExchangeDate"];
+  final bool updateGlobalState =
+      previousExchange is! Map || previousExchange.isEmpty;
+  try {
+    appStateSettings['cachedCurrencyExchangeDate'] = cachedCurrencyExchangeDate;
+    await updateSettings(
+      "cachedCurrencyExchange",
+      cachedCurrencyExchange,
+      updateGlobalState: updateGlobalState,
+    );
+  } catch (e) {
+    appStateSettings["cachedCurrencyExchange"] = previousExchange;
+    appStateSettings["cachedCurrencyExchangeDate"] = previousExchangeDate;
+    print("Error saving currency rates: " + e.toString());
+    return false;
+  }
   return true;
 }
 

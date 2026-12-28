@@ -12,9 +12,55 @@ import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'dart:io';
 
-Future<String?> importDBFileFromDevice(BuildContext context) async {
+String _importFailureDescriptionKey(DatabaseRestoreError? failure) {
+  switch (failure) {
+    case DatabaseRestoreError.emptyFile:
+    case DatabaseRestoreError.notSqlite:
+    case DatabaseRestoreError.malformed:
+    case DatabaseRestoreError.unsupportedVersion:
+    case DatabaseRestoreError.unsafeSchema:
+    case DatabaseRestoreError.invalidSettings:
+    case DatabaseRestoreError.integrityFailed:
+    case DatabaseRestoreError.dryRunFailed:
+      return 'backup-incompatible';
+    case DatabaseRestoreError.busy:
+    case DatabaseRestoreError.cancelled:
+    case DatabaseRestoreError.commitFailed:
+    case DatabaseRestoreError.closeFailed:
+    case DatabaseRestoreError.activeJournalPresent:
+    case DatabaseRestoreError.snapshotFailed:
+    case DatabaseRestoreError.swapFailed:
+    case DatabaseRestoreError.unsupportedPlatform:
+    case null:
+      return 'backup-restore-failed';
+  }
+}
+
+void _showImportFailure(
+  BuildContext context,
+  DatabaseRestoreError? failure,
+) {
+  openSnackbar(
+    SnackbarMessage(
+      title: "error-importing".tr(),
+      description: _importFailureDescriptionKey(failure).tr(),
+      icon: appStateSettings["outlinedIcons"]
+          ? Icons.warning_outlined
+          : Icons.warning_rounded,
+    ),
+  );
+}
+
+Future<DatabaseRestoreResult?> importDBFileFromDevice(
+    BuildContext context) async {
   // Avoid using a file filter: PlatformException(FilePicker, Unsupported filter....
-  FilePickerResult? result = await FilePicker.platform.pickFiles();
+  FilePickerResult? result;
+  try {
+    result = await FilePicker.platform.pickFiles();
+  } catch (_) {
+    _showImportFailure(context, DatabaseRestoreError.commitFailed);
+    return null;
+  }
   if (result == null) {
     openSnackbar(SnackbarMessage(
       title: "error-importing".tr(),
@@ -25,8 +71,13 @@ Future<String?> importDBFileFromDevice(BuildContext context) async {
     ));
     return null;
   }
+  if (result.files.isEmpty) {
+    _showImportFailure(context, DatabaseRestoreError.emptyFile);
+    return null;
+  }
 
-  String fileName = result.files.single.name;
+  final pickedFile = result.files.single;
+  String fileName = pickedFile.name;
   if (fileName.endsWith('.sql') == false &&
       fileName.endsWith('.sqlite') == false) {
     openSnackbar(SnackbarMessage(
@@ -38,20 +89,51 @@ Future<String?> importDBFileFromDevice(BuildContext context) async {
     ));
   }
 
-  await cancelAndPreventSyncOperation();
+  try {
+    if (kIsWeb) {
+      await cancelAndPreventSyncOperation();
+      Uint8List? fileBytes = pickedFile.bytes;
+      if (fileBytes == null) {
+        _showImportFailure(context, DatabaseRestoreError.emptyFile);
+        return null;
+      }
+      await overwriteDefaultDB(fileBytes);
+    } else {
+      final String? path = pickedFile.path;
+      if (path == null || path.isEmpty) {
+        _showImportFailure(context, DatabaseRestoreError.malformed);
+        return null;
+      }
+      Uint8List fileBytes;
+      try {
+        fileBytes = await File(path).readAsBytes();
+      } catch (_) {
+        _showImportFailure(context, DatabaseRestoreError.malformed);
+        return null;
+      }
+      final restoreResult = await restoreNativeDatabase(
+        fileBytes,
+        beforeCommit: localOnlyAndroid ? null : cancelAndPreventSyncOperation,
+      );
+      if (!restoreResult.ok) {
+        _showImportFailure(context, restoreResult.failure);
+        return restoreResult;
+      }
+    }
 
-  if (kIsWeb) {
-    Uint8List fileBytes = result.files.single.bytes!;
-    await overwriteDefaultDB(fileBytes);
-  } else {
-    File file = File(result.files.single.path ?? "");
-    Uint8List fileBytes = await file.readAsBytes();
-    await overwriteDefaultDB(fileBytes);
+    try {
+      await resetLanguageToSystem(context);
+    } catch (_) {}
+    if (localOnlyAndroid) return const DatabaseRestoreResult.success();
+    try {
+      await updateSettings("databaseJustImported", true,
+          pagesNeedingRefresh: [], updateGlobalState: false);
+    } catch (_) {}
+    return const DatabaseRestoreResult.success();
+  } catch (_) {
+    _showImportFailure(context, DatabaseRestoreError.commitFailed);
+    return null;
   }
-  await resetLanguageToSystem(context);
-  await updateSettings("databaseJustImported", true,
-      pagesNeedingRefresh: [], updateGlobalState: false);
-  return result.files.single.name;
 }
 
 Future importDB(BuildContext context, {ignoreOverwriteWarning = false}) async {
@@ -91,14 +173,19 @@ Future importDB(BuildContext context, {ignoreOverwriteWarning = false}) async {
         return await importDBFileFromDevice(context);
       },
       onSuccess: (result) {
-        if (result != null)
+        if (result?.ok == true) {
           restartAppPopup(
             context,
             description: kIsWeb
                 ? "refresh-required-to-load-backup".tr()
                 : "restart-required-to-load-backup".tr(),
-            // codeBlock: result.toString(),
           );
+        } else if (result?.requiresRestart == true) {
+          restartAppPopup(
+            context,
+            description: "backup-restore-failed".tr(),
+          );
+        }
       },
     );
   }

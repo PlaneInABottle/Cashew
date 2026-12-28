@@ -1,5 +1,36 @@
 <h1 align="center" style="font-size:28px; line-height:1"><b>Cashew</b></h1>
 
+> **Unofficial Android fork** · [Download releases](https://github.com/PlaneInABottle/Cashew/releases)
+>
+> This independently signed build installs alongside the official app as
+> `com.planeinabottle.cashew`. It supports local records and foreign-currency
+> expenses with an estimated or confirmed account amount. Google sign-in,
+> Drive sync, shared cloud budgets and store purchases are not supported.
+> Exchange-rate updates require a connection; you can enter amounts offline.
+> Android cloud backup is disabled. Export a local backup regularly and
+> keep it private: these files are not encrypted.
+>
+> Keep the official app and an untouched export. **Do not import official
+> schema 49 backups into builds 417 or 418.** Check release compatibility
+> before importing and compare balances before switching. Never attach
+> financial backups to public issues. The links below describe upstream.
+
+### Moving to this Android fork
+
+1. Export a local database from the original app. Keep the original file
+   and, if you already use this fork, export its current data separately.
+2. Use a release with database schema **50**. The local importer checks
+   schemas 45, 46, 47, 49 and 50, including official schema 49 mistakenly
+   marked as 47 by earlier builds. A version number alone does not guarantee
+   compatibility. Import replaces the current ledger; it does not merge it.
+3. Restart when prompted, then compare each account balance, transactions,
+   budgets and goals. Do not downgrade or import the fork's export back
+   into the official app. Tags and archive metadata are retained but the
+   older interface does not expose all of those features.
+
+The importer keeps a private copy of the previous database before replacement.
+It is not an external backup and is lost if you clear app data or uninstall.
+
 
 <div align="center">
   <a href="https://cashewapp.web.app/">

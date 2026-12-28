@@ -18,7 +18,7 @@ import 'package:budget/pages/addWalletPage.dart';
 Throttler quickActionThrottler =
     Throttler(duration: Duration(milliseconds: 350));
 
-void runQuickActionsPayLoads(context) async {
+Future<void> runQuickActionsPayLoads(context) async {
   if (kIsWeb) return;
   final QuickActions quickActions = const QuickActions();
   quickActions.initialize((String quickAction) async {

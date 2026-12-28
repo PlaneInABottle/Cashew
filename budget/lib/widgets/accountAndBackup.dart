@@ -84,7 +84,7 @@ Future<bool> signInGoogle(
     if (silentSignIn != true) {
       openSnackbar(SnackbarMessage(
         title: 'Cashew',
-        description: 'Google sign-in is unavailable. Use local backups.',
+        description: 'local-google-info'.tr(),
       ));
     }
     return false;
@@ -566,6 +566,7 @@ Future<void> chooseBackup(context,
 
 Future<void> loadBackup(
     BuildContext context, drive.DriveApi driveApi, drive.File file) async {
+  if (localOnlyAndroid) return;
   try {
     openLoadingPopup(context);
 
@@ -588,7 +589,6 @@ Future<void> loadBackup(
         await resetLanguageToSystem(context);
         await updateSettings("databaseJustImported", true,
             pagesNeedingRefresh: [], updateGlobalState: false);
-        print(appStateSettings);
         openSnackbar(
           SnackbarMessage(
               title: "backup-restored".tr(),
@@ -682,6 +682,7 @@ class GoogleAccountLoginButtonState extends State<GoogleAccountLoginButton> {
 
   @override
   Widget build(BuildContext context) {
+    if (localOnlyAndroid) return const SizedBox.shrink();
     if (widget.navigationSidebarButton == true) {
       return AnimatedSwitcher(
         duration: Duration(milliseconds: 600),
@@ -1542,6 +1543,7 @@ Future<bool> saveDriveFileToDevice({
 }
 
 bool openBackupReminderPopupCheck(BuildContext context) {
+  if (localOnlyAndroid) return false;
   if ((appStateSettings["currentUserEmail"] == null ||
           appStateSettings["currentUserEmail"] == "") &&
       ((appStateSettings["numLogins"] + 1) % 7 == 0) &&

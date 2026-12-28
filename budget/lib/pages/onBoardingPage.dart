@@ -188,6 +188,7 @@ class OnBoardingPageBodyState extends State<OnBoardingPageBody> {
   }
 
   int numPages = 3;
+  bool get showCloudLogin => !localOnlyAndroid && getPlatform() != PlatformOS.isIOS;
   @override
   Widget build(BuildContext context) {
     _focusAttachment.reparent();
@@ -437,7 +438,7 @@ class OnBoardingPageBodyState extends State<OnBoardingPageBody> {
             ),
           ),
           SizedBox(height: 25),
-          getPlatform() == PlatformOS.isIOS
+          !showCloudLogin
               ? IntrinsicWidth(
                   child: Padding(
                     padding:
@@ -452,7 +453,7 @@ class OnBoardingPageBodyState extends State<OnBoardingPageBody> {
                   ),
                 )
               : SizedBox.shrink(),
-          getPlatform() == PlatformOS.isIOS
+          !showCloudLogin
               ? SizedBox.shrink()
               : SettingsContainerOutlined(
                   onTap: () async {
@@ -534,10 +535,10 @@ class OnBoardingPageBodyState extends State<OnBoardingPageBody> {
                   icon: MoreIcons.google,
                   isExpanded: false,
                 ),
-          getPlatform() == PlatformOS.isIOS
+          !showCloudLogin
               ? SizedBox.shrink()
               : SizedBox(height: 8),
-          getPlatform() == PlatformOS.isIOS
+          !showCloudLogin
               ? SizedBox.shrink()
               : Padding(
                   padding:
@@ -549,10 +550,10 @@ class OnBoardingPageBodyState extends State<OnBoardingPageBody> {
                     maxLines: 5,
                   ),
                 ),
-          getPlatform() == PlatformOS.isIOS
+          !showCloudLogin
               ? SizedBox.shrink()
               : SizedBox(height: 35),
-          getPlatform() == PlatformOS.isIOS
+          !showCloudLogin
               ? SizedBox.shrink()
               : LowKeyButton(
                   onTap: () {

@@ -50,16 +50,44 @@ void main() async {
       );
     }
     await EasyLocalization.ensureInitialized();
-    sharedPreferences = await SharedPreferences.getInstance();
-    database = await constructDb('db');
-    notificationPayload = await initializeNotifications();
-    entireAppLoaded = false;
-    await loadCurrencyJSON();
-    await loadLanguageNamesJSON();
-    await initializeSettings();
+    try {
+      sharedPreferences = await SharedPreferences.getInstance();
+      database = await constructDb('db');
+      if (localOnlyAndroid) await database.getAllWallets();
+      notificationPayload = await initializeNotifications()
+          .timeout(const Duration(seconds: 5), onTimeout: () => null);
+      entireAppLoaded = false;
+      await loadCurrencyJSON();
+      await loadLanguageNamesJSON();
+      await initializeSettings();
+    } catch (_) {
+      if (!localOnlyAndroid) rethrow;
+      runApp(InitializeLocalizations(
+        child: Builder(
+            builder: (context) => MaterialApp(
+                  locale: context.locale,
+                  supportedLocales: context.supportedLocales,
+                  localizationsDelegates: context.localizationDelegates,
+                  home: Scaffold(
+                      body: Center(
+                          child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text('startup-failed'.tr(),
+                        textAlign: TextAlign.center),
+                  ))),
+                )),
+      ));
+      return;
+    }
     tz.initializeTimeZones();
-    final String? locationName = await FlutterTimezone.getLocalTimezone();
-    tz.setLocalLocation(tz.getLocation(locationName ?? "America/New_York"));
+    try {
+      final location = await FlutterTimezone.getLocalTimezone()
+          .timeout(const Duration(seconds: 5));
+      tz.setLocalLocation(tz.getLocation(location));
+    } catch (_) {
+      print(
+          'Device time zone unavailable; using the default notification zone.');
+    }
     iconObjects.sort((a, b) => (a.mostLikelyCategoryName ?? a.icon)
         .compareTo((b.mostLikelyCategoryName ?? b.icon)));
     setHighRefreshRate();
@@ -135,7 +163,7 @@ class App extends StatelessWidget {
                 )),
               ],
             ),
-            EnableSignInWithGoogleFlyIn(),
+            if (!localOnlyAndroid) EnableSignInWithGoogleFlyIn(),
             GlobalLoadingIndeterminate(key: loadingIndeterminateKey),
             GlobalLoadingProgress(key: loadingProgressKey),
           ],

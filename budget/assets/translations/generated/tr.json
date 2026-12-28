@@ -1220,5 +1220,11 @@
   "fx-expand": "Ayrıntıları göster",
   "fx-collapse": "Ayrıntıları gizle",
   "fx-clear": "Temizle",
-  "fx-bank-precision": "Cüzdan para birimi için çok fazla ondalık basamak."
+  "fx-bank-precision": "Cüzdan para birimi için çok fazla ondalık basamak.",
+  "local-store-info": "Bu sürümde satın alma, abonelik ve satın alımları geri yükleme desteklenmiyor.",
+  "local-backup-info": "Kayıtların bu cihazda saklanır. Düzenli olarak yedek dışa aktar.",
+  "local-google-info": "Google ile giriş desteklenmiyor. Yerel yedekleri kullan.",
+  "startup-failed": "Cashew verilerini açamadı. Uygulamayı yeniden başlat. Sorun sürerse uygulamayı kaldırma veya verilerini silme.",
+  "backup-incompatible": "Bu yedek geçersiz veya Cashew’in bu sürümüyle uyumsuz. Mevcut verilerin değiştirilmedi.",
+  "backup-restore-failed": "Cashew geri yüklemeyi tamamlayamadı. Yedeğini sakla ve cihazdaki boş alanı kontrol et."
 }

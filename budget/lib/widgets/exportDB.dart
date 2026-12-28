@@ -16,7 +16,7 @@ Future saveDBFileToDevice({
   try {
     await backupSettings();
   } catch (e) {
-    print("Error creating settings entry in the db: " + e.toString());
+    throw StateError("error-saving".tr());
   }
 
   DBFileInfo currentDBFileInfo = await getCurrentDBFileInfo();
