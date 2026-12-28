@@ -410,6 +410,15 @@ class _AddTransactionPageState extends State<AddTransactionPage>
   }
 
   void setSelectedWalletPk(String selectedWalletPkPassed) {
+    if (foreignExpense != null) {
+      final destination = Provider.of<AllWallets>(context, listen: false)
+          .indexedByPk[selectedWalletPkPassed];
+      if (currentCurrencyCode(destination?.currency) !=
+          foreignExpense!.walletCurrency) {
+        openSnackbar(SnackbarMessage(title: 'fx-incompatible'.tr()));
+        return;
+      }
+    }
     setState(() {
       selectedWalletPk = selectedWalletPkPassed;
     });
@@ -1193,12 +1202,16 @@ class _AddTransactionPageState extends State<AddTransactionPage>
           child: Column(
             children: [
               if (canUseForeignExpense || foreignExpense != null)
-                ForeignExpenseSection(
-                  walletCurrency: foreignExpense?.walletCurrency ?? walletCode!,
-                  decimals: getSelectedWallet(listen: true)?.decimals ?? 2,
-                  initialAmount: selectedAmount,
-                  expense: foreignExpense,
-                  onChanged: applyForeignExpense,
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: ForeignExpenseSection(
+                    walletCurrency:
+                        foreignExpense?.walletCurrency ?? walletCode!,
+                    decimals: getSelectedWallet(listen: true)?.decimals ?? 2,
+                    initialAmount: selectedAmount,
+                    expense: foreignExpense,
+                    onChanged: applyForeignExpense,
+                  ),
                 ),
               if (incompatibleExpense)
                 Padding(
