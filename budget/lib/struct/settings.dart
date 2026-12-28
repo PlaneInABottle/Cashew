@@ -39,7 +39,6 @@ Future<bool> initializeSettings() async {
       print("Settings were loaded from backup, trying to restore");
       String storedSettings = (await database.getSettings()).settingsJSON;
       await sharedPreferences.setString('userSettings', storedSettings);
-      print(storedSettings);
       userSettings = json.decode(storedSettings);
       //we need to load any defaults to migrate if on an older version backup restores
       //Set to defaults if a new setting is added, but no entry saved

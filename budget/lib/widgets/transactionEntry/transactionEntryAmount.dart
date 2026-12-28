@@ -58,11 +58,15 @@ class TransactionEntryAmount extends StatelessWidget {
                                 ),
                     ),
                     TextFont(
-                      text: convertToMoney(
-                        Provider.of<AllWallets>(context),
-                        number,
-                        finalNumber: count,
-                      ),
+                      text: (transaction.foreignAmount != null &&
+                                  transaction.exchangeConfirmedAt == null
+                              ? '≈ '
+                              : '') +
+                          convertToMoney(
+                            Provider.of<AllWallets>(context),
+                            number,
+                            finalNumber: count,
+                          ),
                       fontSize: 19 - (showOtherCurrency ? 1 : 0),
                       fontWeight: FontWeight.bold,
                       textColor:
@@ -74,7 +78,22 @@ class TransactionEntryAmount extends StatelessWidget {
             ),
           ],
         ),
-        // Original amount:
+        // Keep the wallet amount visible when the primary currency differs.
+        if (!showOtherCurrency &&
+            transaction.foreignAmount != null &&
+            transaction.foreignCurrency != null)
+          TextFont(
+            text: convertToMoney(
+              Provider.of<AllWallets>(context),
+              transaction.foreignAmount!,
+              currencyKey: transaction.foreignCurrency,
+              customSymbol: '',
+              addCurrencyName: true,
+              decimals: 8,
+            ),
+            fontSize: 12,
+            maxLines: 1,
+          ),
         AnimatedSizeSwitcher(
           child: showOtherCurrency
               ? TextFont(

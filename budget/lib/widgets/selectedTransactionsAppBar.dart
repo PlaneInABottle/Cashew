@@ -627,13 +627,19 @@ class SelectedTransactionsAppBarMenu extends StatelessWidget {
                                 List<Transaction> transactions =
                                     await database.getTransactionsFromPk(
                                         selectedTransactionPks);
-                                await database.moveWalletTransactions(
+                                final moved =
+                                    await database.moveWalletTransactions(
                                   Provider.of<AllWallets>(context,
                                       listen: false),
                                   null,
                                   wallet.walletPk,
                                   transactionsToMove: transactions,
                                 );
+                                if (!moved) {
+                                  openSnackbar(SnackbarMessage(
+                                      title: 'fx-incompatible'.tr()));
+                                  return;
+                                }
                                 openSnackbar(
                                   SnackbarMessage(
                                     icon: appStateSettings["outlinedIcons"]
@@ -918,6 +924,20 @@ Future settleTransactions(String transactionPk) async {
   }
 }
 
+// A shortcut with a replacement wallet amount has no corresponding receipt.
+Transaction _copyWithNewAmount(Transaction transaction, double amount) =>
+    transaction.copyWith(
+      amount: amount,
+      foreignAmount: const Value(null),
+      foreignCurrency: const Value(null),
+      exchangeWalletCurrency: const Value(null),
+      exchangeQuoteAmount: const Value(null),
+      exchangeRate: const Value(null),
+      exchangeRateDate: const Value(null),
+      exchangeRateCapturedAt: const Value(null),
+      exchangeConfirmedAt: const Value(null),
+    );
+
 Future duplicateTransaction(
   BuildContext context,
   String transactionPk, {
@@ -930,7 +950,7 @@ Future duplicateTransaction(
     transaction = transaction.copyWith(dateCreated: DateTime.now());
   }
   if (customAmount != null) {
-    transaction = transaction.copyWith(amount: customAmount);
+    transaction = _copyWithNewAmount(transaction, customAmount);
   }
   // Add one second so when transactions sorted, they don't change positions when updated
   // Since the transaction list is sorted by date created
@@ -1013,7 +1033,7 @@ Future duplicateMultipleTransactions(
   }
   if (customAmount != null) {
     transactions = transactions
-        .map((transaction) => transaction.copyWith(amount: customAmount))
+        .map((transaction) => _copyWithNewAmount(transaction, customAmount))
         .toList();
   }
 

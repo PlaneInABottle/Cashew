@@ -467,11 +467,15 @@ void mergeWalletPopup(
         popRoute(context);
       }
       openLoadingPopupTryCatch(() async {
-        await database.moveWalletTransactions(
+        final moved = await database.moveWalletTransactions(
           Provider.of<AllWallets>(context, listen: false),
           walletOriginal.walletPk,
           selectedWalletResult.walletPk,
         );
+        if (!moved) {
+          openSnackbar(SnackbarMessage(title: 'fx-incompatible'.tr()));
+          return;
+        }
         if (walletOriginal.walletPk == "0") {
           await database.convertToPrimaryWallet(selectedWalletResult);
         } else {

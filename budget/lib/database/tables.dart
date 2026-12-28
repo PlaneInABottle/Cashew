@@ -26,7 +26,7 @@ import 'package:budget/pages/activityPage.dart';
 import 'package:flutter/material.dart' show RangeValues;
 part 'tables.g.dart';
 
-int schemaVersionGlobal = 46;
+int schemaVersionGlobal = 47;
 
 // To update and migrate the database, check the README
 
@@ -334,6 +334,16 @@ class Transactions extends Table {
       text().references(Objectives, #objectivePk).nullable()();
   TextColumn get budgetFksExclude =>
       text().map(const StringListInColumnConverter()).nullable()();
+  // One-off foreign currency expense metadata. Amounts in wallet units are
+  // stored signed in amount; foreignAmount is the positive original amount.
+  RealColumn get foreignAmount => real().nullable()();
+  TextColumn get foreignCurrency => text().nullable()();
+  TextColumn get exchangeWalletCurrency => text().nullable()();
+  RealColumn get exchangeQuoteAmount => real().nullable()();
+  RealColumn get exchangeRate => real().nullable()();
+  DateTimeColumn get exchangeRateCapturedAt => dateTime().nullable()();
+  TextColumn get exchangeRateDate => text().nullable()();
+  DateTimeColumn get exchangeConfirmedAt => dateTime().nullable()();
 
   @override
   Set<Column> get primaryKey => {transactionPk};
@@ -1164,6 +1174,26 @@ class FinanceDatabase extends _$FinanceDatabase {
                         e.toString());
               }
             },
+            // Keep the version and all eight columns atomic on interruption.
+            from46To47: (m, schema) => transaction(() async {
+              await m.addColumn(
+                  schema.transactions, schema.transactions.foreignAmount);
+              await m.addColumn(
+                  schema.transactions, schema.transactions.foreignCurrency);
+              await m.addColumn(schema.transactions,
+                  schema.transactions.exchangeWalletCurrency);
+              await m.addColumn(
+                  schema.transactions, schema.transactions.exchangeQuoteAmount);
+              await m.addColumn(
+                  schema.transactions, schema.transactions.exchangeRate);
+              await m.addColumn(schema.transactions,
+                  schema.transactions.exchangeRateCapturedAt);
+              await m.addColumn(
+                  schema.transactions, schema.transactions.exchangeRateDate);
+              await m.addColumn(
+                  schema.transactions, schema.transactions.exchangeConfirmedAt);
+              await customStatement('PRAGMA user_version = 47');
+            }),
           ),
         );
       },
@@ -5098,6 +5128,15 @@ class FinanceDatabase extends _$FinanceDatabase {
     await database.fixOrderWallets();
   }
 
+  Future<bool> walletHasForeignExpenses(String walletPk) async {
+    final query = select(transactions)
+      ..where((tbl) =>
+          tbl.walletFk.equals(walletPk) &
+          tbl.exchangeWalletCurrency.isNotNull())
+      ..limit(1);
+    return (await query.get()).isNotEmpty;
+  }
+
   Future<bool> moveWalletTransactions(
     AllWallets allWallets,
     String? walletPk,
@@ -5110,15 +5149,28 @@ class FinanceDatabase extends _$FinanceDatabase {
                 return tbl.walletFk.equals(walletPk!);
               }))
             .get());
+    final String? destinationCurrency =
+        currentCurrencyCode(allWallets.indexedByPk[toWalletPk]?.currency);
+    for (Transaction transaction in transactionsForMove) {
+      if (transaction.exchangeWalletCurrency != null &&
+          currentCurrencyCode(transaction.exchangeWalletCurrency) !=
+              destinationCurrency) {
+        return false;
+      }
+    }
     List<Transaction> allTransactionsToUpdate = [];
     for (Transaction transaction in transactionsForMove) {
       allTransactionsToUpdate.add(transaction.copyWith(
-        amount: (amountRatioFromToCurrency(
-                    allWallets.indexedByPk[transaction.walletFk]?.currency ??
-                        "usd",
-                    allWallets.indexedByPk[toWalletPk]?.currency ?? "usd") ??
-                1) *
-            transaction.amount,
+        amount: transaction.exchangeWalletCurrency != null
+            ? transaction.amount
+            : (amountRatioFromToCurrency(
+                        allWallets
+                                .indexedByPk[transaction.walletFk]?.currency ??
+                            "usd",
+                        allWallets.indexedByPk[toWalletPk]?.currency ??
+                            "usd") ??
+                    1) *
+                transaction.amount,
         dateTimeModified: Value(DateTime.now()),
         walletFk: toWalletPk,
       ));

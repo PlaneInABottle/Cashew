@@ -304,6 +304,8 @@ bool runningCloudFunctions = false;
 bool errorSigningInDuringCloud = false;
 Future<bool> runAllCloudFunctions(BuildContext context,
     {bool forceSignIn = false}) async {
+  // A restored backup may still contain cloud flags. Rates need no login.
+  if (localOnlyAndroid) return getExchangeRates();
   print("Running All Cloud Functions");
   runningCloudFunctions = true;
   errorSigningInDuringCloud = false;

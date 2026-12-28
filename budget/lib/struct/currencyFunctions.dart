@@ -17,21 +17,25 @@ Future<bool> getExchangeRates() async {
   print("Getting exchange rates for current wallets");
   // List<String?> uniqueCurrencies =
   //     await database.getUniqueCurrenciesFromWallets();
-  Map<dynamic, dynamic> cachedCurrencyExchange =
-      appStateSettings["cachedCurrencyExchange"];
+  final Map<String, dynamic> cachedCurrencyExchange;
   try {
     Uri url = Uri.parse(
         "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.min.json");
     dynamic response = await http.get(url);
-    if (response.statusCode == 200) {
-      cachedCurrencyExchange = json.decode(response.body)?["usd"];
-    }
+    if (response.statusCode != 200) return false;
+    final payload = json.decode(response.body);
+    cachedCurrencyExchange = payload['usd'];
+    if (cachedCurrencyExchange.isEmpty) return false;
+    // Persist the provider date together with its rates, not the refresh time.
+    final date = payload['date'];
+    appStateSettings['cachedCurrencyExchangeDate'] =
+        date is String && DateTime.tryParse(date) != null ? date : null;
   } catch (e) {
     print("Error getting currency rates: " + e.toString());
     return false;
   }
   // print(cachedCurrencyExchange);
-  updateSettings(
+  await updateSettings(
     "cachedCurrencyExchange",
     cachedCurrencyExchange,
     updateGlobalState:

@@ -89,7 +89,15 @@ class _AddWalletPageState extends State<AddWalletPage> {
     return;
   }
 
-  Future addWallet({bool popContext = true}) async {
+  Future<bool> addWallet({bool popContext = true}) async {
+    final original = widget.wallet;
+    if (original != null &&
+        currentCurrencyCode(original.currency) !=
+            currentCurrencyCode(selectedCurrency) &&
+        await database.walletHasForeignExpenses(original.walletPk)) {
+      openSnackbar(SnackbarMessage(title: 'fx-incompatible'.tr()));
+      return false;
+    }
     print("Added wallet");
     final int? rowId = await database.createOrUpdateWallet(
         insert: widget.wallet == null, await createTransactionWallet());
@@ -110,6 +118,7 @@ class _AddWalletPageState extends State<AddWalletPage> {
     } else {
       walletInitial = await createTransactionWallet();
     }
+    return true;
   }
 
   Future<TransactionWallet> createTransactionWallet() async {
@@ -522,7 +531,7 @@ class _AddWalletPageState extends State<AddWalletPage> {
                               isOutlined: true,
                               onTap: () async {
                                 // Save any changes made to the wallet
-                                await addWallet(popContext: false);
+                                if (!await addWallet(popContext: false)) return;
                                 TransactionWallet wallet =
                                     await createTransactionWallet();
                                 openBottomSheet(
@@ -556,7 +565,8 @@ class _AddWalletPageState extends State<AddWalletPage> {
                                 onTap: () async {
                                   if (widget.wallet != null) {
                                     // Save any changes made to the wallet
-                                    await addWallet(popContext: false);
+                                    if (!await addWallet(popContext: false))
+                                      return;
                                     TransactionWallet wallet =
                                         await createTransactionWallet();
                                     openBottomSheet(

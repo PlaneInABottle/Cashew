@@ -61,6 +61,8 @@ import 'package:budget/widgets/util/showTimePicker.dart';
 import 'package:budget/widgets/framework/pageFramework.dart';
 import 'package:budget/widgets/framework/popupFramework.dart';
 import 'package:budget/struct/currencyFunctions.dart';
+import 'package:budget/struct/foreignExpense.dart';
+import 'package:budget/widgets/foreignExpense.dart';
 import 'package:budget/widgets/animatedExpanded.dart';
 import 'package:budget/widgets/iconButtonScaled.dart';
 import 'package:budget/struct/linkHighlighter.dart';
@@ -135,6 +137,7 @@ class _AddTransactionPageState extends State<AddTransactionPage>
   TransactionCategory? selectedCategory;
   TransactionCategory? selectedSubCategory;
   double? selectedAmount;
+  ForeignExpense? foreignExpense;
   String? selectedAmountCalculation;
   String? selectedTitle;
   TransactionSpecialType? selectedType = null;
@@ -348,6 +351,48 @@ class _AddTransactionPageState extends State<AddTransactionPage>
         .indexedByPk[selectedWalletPk];
   }
 
+  String? get walletCode =>
+      currentCurrencyCode(getSelectedWallet(listen: false)?.currency);
+
+  bool get canUseForeignExpense =>
+      !widget.transferBalancePopup &&
+      !selectedIncome &&
+      selectedType == null &&
+      !isAddedToLoanObjective &&
+      selectedCategory?.categoryPk != "0" &&
+      widget.transaction?.pairedTransactionFk == null &&
+      (walletCode?.isNotEmpty ?? false);
+
+  bool get incompatibleExpense =>
+      foreignExpense != null &&
+      (!canUseForeignExpense || foreignExpense!.walletCurrency != walletCode);
+
+  void applyForeignExpense(ForeignExpense? value) {
+    if (!mounted) return;
+    setState(() {
+      if (value != null) {
+        selectedAmount = value.walletAmount;
+      } else if (foreignExpense?.walletCurrency != walletCode) {
+        selectedAmount = null;
+      }
+      selectedAmountCalculation = null;
+      foreignExpense = value;
+    });
+  }
+
+  Future<void> editForeignExpense() async {
+    final currency = foreignExpense?.walletCurrency ?? walletCode;
+    if (currency == null || currency.isEmpty) return;
+    await showForeignExpenseEditor(
+      context,
+      walletCurrency: currency,
+      decimals: getSelectedWallet(listen: false)?.decimals ?? 2,
+      initialAmount: selectedAmount,
+      expense: foreignExpense,
+      onChanged: applyForeignExpense,
+    );
+  }
+
   void setSelectedIncome(bool value, {bool initiallySetting = false}) {
     setState(() {
       selectedIncome = value;
@@ -403,6 +448,10 @@ class _AddTransactionPageState extends State<AddTransactionPage>
   }
 
   Future<bool> addTransactionLocked() async {
+    if (incompatibleExpense) {
+      openSnackbar(SnackbarMessage(title: 'fx-incompatible'.tr()));
+      return false;
+    }
     if (appStateSettings["canShowTransactionActionButtonTip"] == true &&
         selectedType != null) {
       await openBottomSheet(
@@ -652,6 +701,14 @@ class _AddTransactionPageState extends State<AddTransactionPage>
       transactionPk:
           widget.transaction != null ? widget.transaction!.transactionPk : "-1",
       pairedTransactionFk: widget.transaction?.pairedTransactionFk,
+      foreignAmount: foreignExpense?.foreignAmount,
+      foreignCurrency: foreignExpense?.foreignCurrency,
+      exchangeWalletCurrency: foreignExpense?.walletCurrency,
+      exchangeQuoteAmount: foreignExpense?.quoteAmount,
+      exchangeRate: foreignExpense?.rate,
+      exchangeRateDate: foreignExpense?.rateDate,
+      exchangeRateCapturedAt: foreignExpense?.capturedAt,
+      exchangeConfirmedAt: foreignExpense?.confirmedAt,
       name: (selectedTitle ?? "").trim(),
       amount: (selectedIncome || selectedAmount == 0 //Prevent negative 0
           ? (selectedAmount ?? 0).abs()
@@ -738,6 +795,24 @@ class _AddTransactionPageState extends State<AddTransactionPage>
       selectedEndDate = widget.transaction!.endDate;
       selectedWalletPk = widget.transaction!.walletFk;
       selectedAmount = widget.transaction!.amount.abs();
+      final row = widget.transaction!;
+      if (row.foreignAmount != null &&
+          row.foreignAmount! > 0 &&
+          row.foreignCurrency != null &&
+          row.exchangeWalletCurrency != null &&
+          row.exchangeRateCapturedAt != null) {
+        foreignExpense = ForeignExpense(
+          foreignCurrency: row.foreignCurrency!,
+          walletCurrency: row.exchangeWalletCurrency!,
+          foreignAmount: row.foreignAmount!,
+          walletAmount: row.amount.abs(),
+          quoteAmount: row.exchangeQuoteAmount,
+          rate: row.exchangeRate,
+          rateDate: row.exchangeRateDate,
+          capturedAt: row.exchangeRateCapturedAt!,
+          confirmedAt: row.exchangeConfirmedAt,
+        );
+      }
       selectedType = widget.transaction!.type;
       selectedPeriodLength = widget.transaction!.periodLength ?? 1;
       selectedRecurrenceEnum =
@@ -948,6 +1023,8 @@ class _AddTransactionPageState extends State<AddTransactionPage>
   }
 
   selectAmountPopup({VoidCallback? next, String? nextLabel}) async {
+    if (foreignExpense != null) return editForeignExpense();
+    bool openForeign = false;
     await openBottomSheet(
       context,
       fullSnap: true,
@@ -956,6 +1033,16 @@ class _AddTransactionPageState extends State<AddTransactionPage>
         hasPadding: false,
         underTitleSpace: false,
         child: SelectAmount(
+          extraWidgetAboveNumbers: canUseForeignExpense
+              ? TextButton.icon(
+                  icon: const Icon(Icons.currency_exchange_rounded, size: 18),
+                  label: Text('fx-action'.tr()),
+                  onPressed: () {
+                    openForeign = true;
+                    popRoute(context);
+                  },
+                )
+              : null,
           enableWalletPicker: true,
           selectedWalletPk: selectedWalletPk,
           setSelectedWalletPk: setSelectedWalletPk,
@@ -976,6 +1063,9 @@ class _AddTransactionPageState extends State<AddTransactionPage>
         ),
       ),
     );
+    if (mounted && openForeign && canUseForeignExpense) {
+      await editForeignExpense();
+    }
   }
 
   // void initializeBalanceTransfer() async {
@@ -1102,6 +1192,21 @@ class _AddTransactionPageState extends State<AddTransactionPage>
           widthFactor: enableDoubleColumn(context) == false ? 1 : 0.95,
           child: Column(
             children: [
+              if (canUseForeignExpense || foreignExpense != null)
+                ForeignExpenseSection(
+                  walletCurrency: foreignExpense?.walletCurrency ?? walletCode!,
+                  decimals: getSelectedWallet(listen: true)?.decimals ?? 2,
+                  initialAmount: selectedAmount,
+                  expense: foreignExpense,
+                  onChanged: applyForeignExpense,
+                ),
+              if (incompatibleExpense)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Text('fx-incompatible'.tr(),
+                      style: TextStyle(
+                          color: Theme.of(context).colorScheme.error)),
+                ),
               Container(height: 10),
               Padding(
                 padding: const EdgeInsetsDirectional.symmetric(horizontal: 10),
@@ -1900,16 +2005,17 @@ class _AddTransactionPageState extends State<AddTransactionPage>
                         );
                       },
                     ),
-                    ContextMenuButtonItem(
-                      type: ContextMenuButtonType.paste,
-                      onPressed: () async {
-                        ContextMenuController.removeAny();
-                        double? amount = await readAmountFromClipboard();
-                        if (amount != null) {
-                          setSelectedAmount(amount, amount.toString());
-                        }
-                      },
-                    ),
+                    if (foreignExpense == null)
+                      ContextMenuButtonItem(
+                        type: ContextMenuButtonType.paste,
+                        onPressed: () async {
+                          ContextMenuController.removeAny();
+                          double? amount = await readAmountFromClipboard();
+                          if (amount != null) {
+                            setSelectedAmount(amount, amount.toString());
+                          }
+                        },
+                      ),
                   ],
                   tappableBuilder: (onLongPress) {
                     return Tappable(
