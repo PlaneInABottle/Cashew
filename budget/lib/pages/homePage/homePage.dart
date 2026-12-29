@@ -112,20 +112,24 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin {
 
   void _onSelectorSelected(int index) {
     _pendingSelection = index;
-    _selectionTimer?.cancel();
-    if (index == _selection.value) {
-      _selectionTimer = null;
-      return;
-    }
-    // Coalesce rapid taps so only the final selector change rebuilds the
-    // transaction list and graph.
-    _selectionTimer = Timer(const Duration(milliseconds: 50), () {
-      _selectionTimer = null;
-      if (!mounted) return;
-      if (_selection.value != _pendingSelection) {
-        _selection.value = _pendingSelection;
+    if (_selectionTimer == null) {
+      // Apply the first tap immediately instead of holding it behind a
+      // debounce delay.
+      if (_selection.value == index) {
+        _pendingSelection = index;
+        return;
       }
-    });
+      _selection.value = index;
+      _selectionTimer = Timer(const Duration(milliseconds: 50), () {
+        _selectionTimer = null;
+        if (!mounted) return;
+        if (_selection.value != _pendingSelection) {
+          _selection.value = _pendingSelection;
+        }
+      });
+    }
+    // While the short throttle window is open, later rapid taps are
+    // coalesced into the single trailing update above.
   }
 
   bool areAllDisabledAfterTransactionsList(

@@ -1243,10 +1243,13 @@
   "export-csv-warning-description-local": "Exporting to CSV should not be used as a backup of data. Budgets and detailed app data is not exported in the CSV! Please use the Export Cashew Data File setting below.",
   "budget-daily-savings": "You should save {amount} per day for {days}",
   "budget-daily-spending": "You can spend {amount} per day for {days}",
-  "budget-daily-over": "{spent} over {budget} for {days}",
+  "budget-daily-over": "Spent: {spent} · Limit: {budget} · {days} left",
   "goal-daily-amount": "{amount} per day for {days}",
   "goal-daily-save": "Save {amount} per day for {days}",
   "goal-daily-spend": "Spend {amount} per day for {days}",
   "goal-daily-collect": "Collect {amount} per day for {days}",
-  "goal-daily-pay": "Pay {amount} per day for {days}"
+  "goal-daily-pay": "Pay {amount} per day for {days}",
+  "budget-daily-over-excess": "Over: {spent} · Limit: {budget} · {days} left",
+  "budget-daily-over-savings": "Saved: {spent} · Goal: {budget} · {days} left",
+  "budget-daily-over-goal": "Over goal: {spent} · Goal: {budget} · {days} left"
 }

@@ -522,25 +522,33 @@ void main() {
     expect(db.totalBeforeCalls, 2);
     expect(db.transactionsCalls, 2);
 
-    // Old points are not shown under the new selector while loading.
-    final List<double> loadingY = _chartY(tester);
-    expect(loadingY.every((y) => y == 0), isTrue,
-        reason: 'stale series must not remain visible under a new selector');
+    // Old points are not shown under the new selector while loading, and no
+    // placeholder series is mounted to tween into the real series later.
+    expect(find.byType(LineChart), findsNothing,
+        reason:
+            'stale or placeholder series must not be mounted while loading');
 
     // Late results from the first generation are ignored.
     db.totalControllers.first.add(-999);
     db.transactionControllers.first
         .add([_tx('stale-tx', -999, DateTime(2024, 1, 20), 'wallet-usd')]);
     await tester.pump();
-    final List<double> afterStaleY = _chartY(tester);
-    expect(afterStaleY.every((y) => y == 0), isTrue);
+    expect(find.byType(LineChart), findsNothing);
 
     db.totalControllers.last.add(0);
     db.transactionControllers.last
         .add([_tx('fresh-tx', -25, DateTime(2024, 1, 20), 'wallet-usd')]);
-    await _settle(tester);
+    for (int i = 0; i < 4; i++) {
+      await tester.pump();
+    }
+    expect(find.byType(LineChart), findsOneWidget);
     expect(_chartY(tester).last, closeTo(-25, 0.001));
     expect(_chartY(tester).any((y) => y <= -100), isFalse);
+    expect(tester.binding.hasScheduledFrame, isFalse,
+        reason:
+            'the first real selector series must not tween from a placeholder');
+    await _settle(tester);
+    expect(_chartY(tester).last, closeTo(-25, 0.001));
   });
 
   testWidgets('reduced motion and empty data still render a settled graph',

@@ -803,10 +803,6 @@ class _PastSpendingGraphState extends State<PastSpendingGraph> {
     return widget.builder != null ? widget.builder!(child) : child;
   }
 
-  List<Pair> _placeholderPoints() {
-    return [Pair(0, 0), Pair(1, 0)];
-  }
-
   Widget _buildChartWidget(
     BuildContext context, {
     required _PastSpendingGraphSnapshot snapshot,
@@ -821,6 +817,7 @@ class _PastSpendingGraphState extends State<PastSpendingGraph> {
       amountBefore: totalBefore,
       endDate: snapshot.endDate,
       dataIdentity: snapshot.chartIdentity,
+      placeholder: !visible,
     );
     final Widget content = Stack(
       alignment: AlignmentDirectional.topStart,
@@ -832,7 +829,7 @@ class _PastSpendingGraphState extends State<PastSpendingGraph> {
           maintainAnimation: true,
           maintainSize: true,
           maintainSemantics: false,
-          child: chart,
+          child: TickerMode(enabled: visible, child: chart),
         ),
         if (!visible)
           const _GraphGeometryPlaceholder(
@@ -959,12 +956,13 @@ class _PastSpendingGraphState extends State<PastSpendingGraph> {
                 }
 
                 if (_hasShownChart) {
-                  // Keep the chart mounted (preserving reveal state and fixed
-                  // geometry) but never expose stale points or stale units.
+                  // Keep the chart state mounted (preserving reveal state and
+                  // fixed geometry) without rendering a transient placeholder
+                  // series that would tween into the real data when it arrives.
                   return _buildChartWidget(
                     context,
                     snapshot: snapshot,
-                    points: _placeholderPoints(),
+                    points: const [],
                     totalBefore: 0,
                     visible: false,
                   );

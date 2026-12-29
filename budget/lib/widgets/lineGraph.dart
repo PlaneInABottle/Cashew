@@ -26,6 +26,7 @@ class _LineChart extends StatefulWidget {
     this.colors = const [],
     this.amountBefore = 0,
     this.dataIdentity,
+    this.placeholder = false,
     Key? key,
   }) : super(key: key);
 
@@ -46,6 +47,9 @@ class _LineChart extends StatefulWidget {
   // currency switch). The reveal state lives in this widget's State and is
   // intentionally preserved.
   final Object? dataIdentity;
+  // Keeps the state (including reveal progress) mounted without constructing
+  // the fl_chart renderer for a transient loading state.
+  final bool placeholder;
 
   @override
   State<_LineChart> createState() => _LineChartState();
@@ -153,6 +157,9 @@ class _LineChartState extends State<_LineChart> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.placeholder) {
+      return const SizedBox.expand();
+    }
     final bool reduceMotion = appStateSettings["batterySaver"] == true ||
         (MediaQuery.maybeOf(context)?.disableAnimations ?? false);
     final AllWallets allWallets = Provider.of<AllWallets>(context);
@@ -650,6 +657,7 @@ class LineChartWrapper extends StatelessWidget {
     this.extraLeftPaddingIfSmall = 0,
     this.amountBefore = 0,
     this.dataIdentity,
+    this.placeholder = false,
     Key? key,
   }) : super(key: key);
 
@@ -665,6 +673,7 @@ class LineChartWrapper extends StatelessWidget {
   final double extraLeftPaddingIfSmall;
   final double amountBefore;
   final Object? dataIdentity;
+  final bool placeholder;
 
   List<List<Pair>> filterPointsList(List<List<Pair>> pointsList) {
     List<List<Pair>> pointsOut = [];
@@ -773,8 +782,47 @@ class LineChartWrapper extends StatelessWidget {
     return min;
   }
 
+  Widget _wrapChart(BuildContext context, Widget chart) {
+    return Semantics(
+      container: true,
+      label: "spending-graph".tr(),
+      excludeSemantics: true,
+      child: ClipRect(
+        child: Container(
+          // Left padding is omitted and added in the reserved size of the side titles
+          margin: EdgeInsets.only(bottom: 12, top: 18, right: 7),
+          height: MediaQuery.sizeOf(context).width > 700 ? 300 : 175,
+          child: chart,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final Color resolvedColor =
+        color == null ? Theme.of(context).colorScheme.primary : color!;
+    if (placeholder) {
+      return _wrapChart(
+        context,
+        _LineChart(
+          spots: const [],
+          maxPair: Pair(0, 0),
+          minPair: Pair(0, 0),
+          color: resolvedColor,
+          isCurved: isCurved,
+          endDate: endDate,
+          verticalLineAt: verticalLineAt,
+          horizontalLineAt: horizontalLineAt,
+          enableTouch: false,
+          colors: colors,
+          extraLeftPaddingIfSmall: extraLeftPaddingIfSmall,
+          amountBefore: amountBefore,
+          dataIdentity: dataIdentity,
+          placeholder: true,
+        ),
+      );
+    }
     Pair maxPair = getMaxPoint(points);
     Pair minPair = getMinPoint(points);
     if (maxPair.y == minPair.y) {
@@ -785,32 +833,22 @@ class LineChartWrapper extends StatelessWidget {
       // minPair.y = minPair.y - 1;
       // maxPair.x = maxPair.x + 1;
     }
-    return Semantics(
-      container: true,
-      label: "spending-graph".tr(),
-      excludeSemantics: true,
-      child: ClipRect(
-        child: Container(
-          // Left padding is omitted and added in the reserved size of the side titles
-          margin: EdgeInsets.only(bottom: 12, top: 18, right: 7),
-          height: MediaQuery.sizeOf(context).width > 700 ? 300 : 175,
-          child: _LineChart(
-            spots: convertPoints(filterPointsList(points)),
-            maxPair: maxPair,
-            minPair: minPair,
-            color:
-                color == null ? Theme.of(context).colorScheme.primary : color!,
-            isCurved: isCurved,
-            endDate: endDate,
-            verticalLineAt: verticalLineAt,
-            horizontalLineAt: horizontalLineAt,
-            enableTouch: enableTouch,
-            colors: colors,
-            extraLeftPaddingIfSmall: extraLeftPaddingIfSmall,
-            amountBefore: amountBefore,
-            dataIdentity: dataIdentity,
-          ),
-        ),
+    return _wrapChart(
+      context,
+      _LineChart(
+        spots: convertPoints(filterPointsList(points)),
+        maxPair: maxPair,
+        minPair: minPair,
+        color: resolvedColor,
+        isCurved: isCurved,
+        endDate: endDate,
+        verticalLineAt: verticalLineAt,
+        horizontalLineAt: horizontalLineAt,
+        enableTouch: enableTouch,
+        colors: colors,
+        extraLeftPaddingIfSmall: extraLeftPaddingIfSmall,
+        amountBefore: amountBefore,
+        dataIdentity: dataIdentity,
       ),
     );
   }

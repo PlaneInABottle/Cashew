@@ -40,7 +40,6 @@ import 'package:budget/widgets/accountAndBackup.dart';
 import 'package:budget/widgets/bottomNavBar.dart';
 import 'package:budget/widgets/button.dart';
 import 'package:budget/widgets/categoryIcon.dart';
-import 'package:budget/widgets/fab.dart';
 import 'package:budget/widgets/framework/popupFramework.dart';
 import 'package:budget/widgets/iconButtonScaled.dart';
 import 'package:budget/widgets/importDB.dart';
@@ -568,46 +567,25 @@ class PageNavigationFrameworkState extends State<PageNavigationFramework> {
 
   @override
   Widget build(BuildContext context) {
-    return Stack(children: [
-      Scaffold(
-        resizeToAvoidBottomInset: false,
-        body: FadeIndexedStack(
-          children: [...pages, ...pagesExtended],
-          index: currentPage,
-          duration: !kIsWeb
-              ? Duration.zero
-              : appStateSettings["batterySaver"]
-                  ? Duration.zero
-                  : Duration(milliseconds: 300),
-        ),
-        extendBody: false,
-        bottomNavigationBar: BottomNavBar(
-          currentNavigationStackedIndex: currentPage,
-          onChanged: (index) {
-            changePage(index);
-          },
-        ),
+    return Scaffold(
+      resizeToAvoidBottomInset: false,
+      body: FadeIndexedStack(
+        children: [...pages, ...pagesExtended],
+        index: currentPage,
+        duration: !kIsWeb
+            ? Duration.zero
+            : appStateSettings["batterySaver"]
+                ? Duration.zero
+                : Duration(milliseconds: 300),
       ),
-      Align(
-        alignment: AlignmentDirectional.bottomEnd,
-        child: Padding(
-          padding: EdgeInsetsDirectional.only(
-            bottom: getHeightNavigationSidebar(context) + 15,
-            end: 15,
-          ),
-          child: AnimateFAB(
-            key: ValueKey(1),
-            fab: AddFAB(
-              tooltip: "add-transaction".tr(),
-              openPage: AddTransactionPage(
-                routesToPopAfterDelete: RoutesToPopAfterDelete.None,
-              ),
-            ),
-            condition: [0, 1, 2, 14].contains(currentPage),
-          ),
-        ),
+      extendBody: false,
+      bottomNavigationBar: BottomNavBar(
+        currentNavigationStackedIndex: currentPage,
+        onChanged: (index) {
+          changePage(index);
+        },
       ),
-    ]);
+    );
   }
 }
 

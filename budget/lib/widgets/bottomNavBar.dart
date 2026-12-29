@@ -1,5 +1,6 @@
 import 'dart:math';
 import 'package:budget/functions.dart';
+import 'package:budget/pages/addTransactionPage.dart';
 import 'package:budget/pages/editBudgetPage.dart';
 import 'package:budget/pages/editHomePage.dart';
 import 'package:budget/pages/editObjectivesPage.dart';
@@ -8,10 +9,12 @@ import 'package:budget/pages/transactionsListPage.dart';
 import 'package:budget/pages/upcomingOverdueTransactionsPage.dart';
 import 'package:budget/struct/navBarIconsData.dart';
 import 'package:budget/struct/settings.dart';
+import 'package:budget/widgets/fab.dart';
 import 'package:budget/widgets/fadeIn.dart';
 import 'package:budget/widgets/framework/popupFramework.dart';
 import 'package:budget/widgets/navigationFramework.dart';
 import 'package:budget/widgets/openBottomSheet.dart';
+import 'package:budget/widgets/openPopup.dart';
 import 'package:budget/widgets/outlinedButtonStacked.dart';
 import 'package:budget/widgets/framework/navigation_bar/navigation_bar.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -103,6 +106,17 @@ class BottomNavBarState extends State<BottomNavBar> {
       return 2;
     else
       return 3;
+  }
+
+  Widget _buildAddTransactionAction(BuildContext context) {
+    return AddFAB(
+      tooltip: "add-transaction".tr(),
+      fabSize: 48,
+      borderRadius: 15,
+      openPage: AddTransactionPage(
+        routesToPopAfterDelete: RoutesToPopAfterDelete.None,
+      ),
+    );
   }
 
   @override
@@ -204,10 +218,9 @@ class BottomNavBarState extends State<BottomNavBar> {
                   currentNavigationBarIndex: navigationBarIndex,
                 ),
               ),
-              NavBarSpaceButton(
-                onPress: () => onItemTapped(3),
-                flex: 9,
-                child: Container(),
+              SizedBox(
+                width: 56,
+                child: Center(child: _buildAddTransactionAction(context)),
               ),
             ],
           ),
@@ -215,110 +228,130 @@ class BottomNavBarState extends State<BottomNavBar> {
       );
     }
     // Android navbar
+    final Color navBarBackgroundColor = getBottomNavbarBackgroundColor(
+      colorScheme: Theme.of(context).colorScheme,
+      brightness: Theme.of(context).brightness,
+      lightDarkAccent: getColor(context, "lightDarkAccent"),
+    );
     return Container(
       decoration: BoxDecoration(
         boxShadow: boxShadowSharp(context),
+        color: navBarBackgroundColor,
       ),
-      child: NavigationBarTheme(
-        data: NavigationBarThemeData(
-          backgroundColor: getBottomNavbarBackgroundColor(
-            colorScheme: Theme.of(context).colorScheme,
-            brightness: Theme.of(context).brightness,
-            lightDarkAccent: getColor(context, "lightDarkAccent"),
+      child: Row(
+        children: [
+          Expanded(
+            child: NavigationBarTheme(
+              data: NavigationBarThemeData(
+                backgroundColor: navBarBackgroundColor,
+                surfaceTintColor: Colors.transparent,
+                indicatorColor: appStateSettings["materialYou"]
+                    ? dynamicPastel(
+                        context, Theme.of(context).colorScheme.primary,
+                        amount: 0.6)
+                    : null,
+                labelTextStyle: MaterialStateProperty.resolveWith((states) {
+                  if (states.contains(MaterialState.selected)) {
+                    return TextStyle(
+                      fontFamily: appStateSettings["font"],
+                      fontFamilyFallback: ['Inter'],
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                      overflow: TextOverflow.clip,
+                    );
+                  } else {
+                    return TextStyle(
+                      fontFamily: appStateSettings["font"],
+                      fontFamilyFallback: ['Inter'],
+                      fontSize: 13,
+                      overflow: TextOverflow.clip,
+                    );
+                  }
+                }),
+                labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+              ),
+              child: NavigationBar(
+                animationDuration: Duration(milliseconds: 1000),
+                destinations: [
+                  CustomizableNavigationBarIcon(
+                    shortcutAppSettingKey: "customNavBarShortcut0",
+                    afterSet: () {
+                      onItemTapped(0, allowReApply: true);
+                    },
+                    navigationBarIconBuilder: (NavBarIconData iconData) {
+                      final String destinationLabel =
+                          iconData.label.tr().length > 15 &&
+                                  iconData.labelShort != null
+                              ? (iconData.labelShort ?? "").tr()
+                              : iconData.label.tr();
+                      return NavigationDestination(
+                        icon: Icon(iconData.iconData, size: iconData.iconSize),
+                        label: destinationLabel,
+                        tooltip: destinationLabel,
+                      );
+                    },
+                  ),
+                  CustomizableNavigationBarIcon(
+                    shortcutAppSettingKey: "customNavBarShortcut1",
+                    afterSet: () {
+                      onItemTapped(1, allowReApply: true);
+                    },
+                    navigationBarIconBuilder: (NavBarIconData iconData) {
+                      final String destinationLabel =
+                          iconData.label.tr().length > 15 &&
+                                  iconData.labelShort != null
+                              ? (iconData.labelShort ?? "").tr()
+                              : iconData.label.tr();
+                      return NavigationDestination(
+                        icon: Icon(iconData.iconData, size: iconData.iconSize),
+                        label: destinationLabel,
+                        tooltip: destinationLabel,
+                      );
+                    },
+                  ),
+                  CustomizableNavigationBarIcon(
+                    shortcutAppSettingKey: "customNavBarShortcut2",
+                    afterSet: () {
+                      onItemTapped(2, allowReApply: true);
+                    },
+                    navigationBarIconBuilder: (NavBarIconData iconData) {
+                      final String destinationLabel =
+                          iconData.label.tr().length > 15 &&
+                                  iconData.labelShort != null
+                              ? (iconData.labelShort ?? "").tr()
+                              : iconData.label.tr();
+                      return NavigationDestination(
+                        icon: Icon(iconData.iconData, size: iconData.iconSize),
+                        label: destinationLabel,
+                        tooltip: destinationLabel,
+                      );
+                    },
+                  ),
+                  NavigationDestination(
+                    icon: Icon(navBarIconsData["more"]!.iconData),
+                    label: navBarIconsData["more"]!.label.tr(),
+                    tooltip: navBarIconsData["more"]!.label.tr(),
+                  ),
+                ],
+                selectedIndex: navigationBarIndex,
+                onDestinationSelected: (value) {
+                  onItemTapped(value);
+                },
+              ),
+            ),
           ),
-          surfaceTintColor: Colors.transparent,
-          indicatorColor: appStateSettings["materialYou"]
-              ? dynamicPastel(context, Theme.of(context).colorScheme.primary,
-                  amount: 0.6)
-              : null,
-          labelTextStyle: MaterialStateProperty.resolveWith((states) {
-            if (states.contains(MaterialState.selected)) {
-              return TextStyle(
-                fontFamily: appStateSettings["font"],
-                fontFamilyFallback: ['Inter'],
-                fontSize: 13,
-                fontWeight: FontWeight.bold,
-                overflow: TextOverflow.clip,
-              );
-            } else {
-              return TextStyle(
-                fontFamily: appStateSettings["font"],
-                fontFamilyFallback: ['Inter'],
-                fontSize: 13,
-                overflow: TextOverflow.clip,
-              );
-            }
-          }),
-          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-        ),
-        child: NavigationBar(
-          animationDuration: Duration(milliseconds: 1000),
-          destinations: [
-            CustomizableNavigationBarIcon(
-              shortcutAppSettingKey: "customNavBarShortcut0",
-              afterSet: () {
-                onItemTapped(0, allowReApply: true);
-              },
-              navigationBarIconBuilder: (NavBarIconData iconData) {
-                final String destinationLabel =
-                    iconData.label.tr().length > 15 &&
-                            iconData.labelShort != null
-                        ? (iconData.labelShort ?? "").tr()
-                        : iconData.label.tr();
-                return NavigationDestination(
-                  icon: Icon(iconData.iconData, size: iconData.iconSize),
-                  label: destinationLabel,
-                  tooltip: destinationLabel,
-                );
-              },
+          SafeArea(
+            top: false,
+            left: false,
+            right: false,
+            bottom: true,
+            child: SizedBox(
+              width: 56,
+              height: 80,
+              child: Center(child: _buildAddTransactionAction(context)),
             ),
-            CustomizableNavigationBarIcon(
-              shortcutAppSettingKey: "customNavBarShortcut1",
-              afterSet: () {
-                onItemTapped(1, allowReApply: true);
-              },
-              navigationBarIconBuilder: (NavBarIconData iconData) {
-                final String destinationLabel =
-                    iconData.label.tr().length > 15 &&
-                            iconData.labelShort != null
-                        ? (iconData.labelShort ?? "").tr()
-                        : iconData.label.tr();
-                return NavigationDestination(
-                  icon: Icon(iconData.iconData, size: iconData.iconSize),
-                  label: destinationLabel,
-                  tooltip: destinationLabel,
-                );
-              },
-            ),
-            CustomizableNavigationBarIcon(
-              shortcutAppSettingKey: "customNavBarShortcut2",
-              afterSet: () {
-                onItemTapped(2, allowReApply: true);
-              },
-              navigationBarIconBuilder: (NavBarIconData iconData) {
-                final String destinationLabel =
-                    iconData.label.tr().length > 15 &&
-                            iconData.labelShort != null
-                        ? (iconData.labelShort ?? "").tr()
-                        : iconData.label.tr();
-                return NavigationDestination(
-                  icon: Icon(iconData.iconData, size: iconData.iconSize),
-                  label: destinationLabel,
-                  tooltip: destinationLabel,
-                );
-              },
-            ),
-            NavigationDestination(
-              icon: Icon(navBarIconsData["more"]!.iconData),
-              label: navBarIconsData["more"]!.label.tr(),
-              tooltip: navBarIconsData["more"]!.label.tr(),
-            ),
-          ],
-          selectedIndex: navigationBarIndex,
-          onDestinationSelected: (value) {
-            onItemTapped(value);
-          },
-        ),
+          ),
+        ],
       ),
     );
   }

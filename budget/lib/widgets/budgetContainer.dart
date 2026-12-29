@@ -577,14 +577,14 @@ class DaySpending extends StatelessWidget {
                       ),
                 fontSize: large ? 14 : 13,
                 textAlign: TextAlign.center,
-                maxLines: 4,
+                maxLines: 6,
               );
             }),
     );
     return Padding(
       padding: large && isOutOfRange ? EdgeInsetsDirectional.zero : padding,
       child: Center(
-        child: large
+        child: large || isTurkishLocale(context)
             ? textWidget
             : FittedBox(
                 fit: BoxFit.fitWidth,
@@ -628,22 +628,27 @@ String getAmountPerDayString(
           : false;
 
   if (isOverBudget) {
+    final bool showTotalSpent = appStateSettings["showTotalSpentForBudget"];
     final String spentText = formatAmount(
-        !appStateSettings["showTotalSpentForBudget"]
-            ? totalAmount
-            : totalAmount - budgetAmount);
+        !showTotalSpent ? totalAmount : totalAmount - budgetAmount);
     final String budgetText = formatAmount(budgetAmount);
     if (isTurkishLocale(context)) {
-      return 'budget-daily-over'.tr(namedArgs: {
+      final String daysRemainingText = remainingDays.toString() +
+          " " +
+          localizedCountLabel(context, remainingDays, "day", "days");
+      final String templateKey = isIncomeBudget
+          ? (showTotalSpent
+              ? 'budget-daily-over-goal'
+              : 'budget-daily-over-savings')
+          : (showTotalSpent ? 'budget-daily-over-excess' : 'budget-daily-over');
+      return templateKey.tr(namedArgs: {
         'spent': spentText,
         'budget': budgetText,
-        'days': daysCountText,
+        'days': daysRemainingText,
       });
     }
     return spentText +
-        (appStateSettings["showTotalSpentForBudget"]
-            ? (" " + "over".tr() + " ")
-            : " / ") +
+        (showTotalSpent ? (" " + "over".tr() + " ") : " / ") +
         budgetText +
         " " +
         remainingDaysString;

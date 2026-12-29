@@ -24,6 +24,7 @@ import 'package:drift/native.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -314,9 +315,13 @@ void main() {
       expect(tr['for'], 'için');
       expect(tr['more-day'], 'gün daha');
       expect(tr['more-days'], 'gün daha');
-      expect(tr['overspent-amount-of'], 'aşıldı');
+      expect(tr['overspent-amount-of'], 'bütçe aşımı');
       expect(tr['saved-amount-of'], 'biriktirildi');
-      expect(tr['over-saved-amount-of'], 'hedef aşıldı');
+      expect(tr['over-saved-amount-of'], 'hedef aşımı');
+      expect(tr['budget-daily-over'],
+          'Harcama: {spent} · Limit: {budget} · {days} kaldı');
+      expect(tr['budget-daily-over-savings'],
+          'Birikim: {spent} · Hedef: {budget} · {days} kaldı');
       expect(tr['saving-tracking'], 'Biriktirmelisin');
       expect(tr['spending-tracking'], 'Harcayabilirsin');
       expect(tr['goal-overdue'], isNot(contains('Gol')));
@@ -330,6 +335,9 @@ void main() {
         'budget-daily-savings',
         'budget-daily-spending',
         'budget-daily-over',
+        'budget-daily-over-excess',
+        'budget-daily-over-savings',
+        'budget-daily-over-goal',
         'goal-daily-amount',
         'goal-daily-save',
         'goal-daily-spend',
@@ -363,10 +371,16 @@ void main() {
       late String expenseSpending;
       late String incomeSaving;
       late String overspent;
+      late String incomeOverspent;
+      late String overspentTotalMode;
+      late String incomeOverspentTotalMode;
       late String goalText;
       late String goalAmountOnly;
       late String overdueText;
       late String budgetOver;
+      late String budgetOverIncome;
+      late String budgetOverTotalMode;
+      late String budgetOverIncomeTotalMode;
       late String budgetRemaining;
 
       await tester.pumpWidget(buildLocalizedApp(
@@ -392,6 +406,13 @@ void main() {
               totalAmount: 500,
               budgetAmount: 400,
               budget: budget(income: false),
+              remainingDays: 5,
+            );
+            incomeOverspent = getAmountPerDayString(
+              context,
+              totalAmount: 500,
+              budgetAmount: 400,
+              budget: budget(income: true),
               remainingDays: 5,
             );
             final goal = objective(
@@ -425,10 +446,44 @@ void main() {
               overSpent: true,
               budgetAmountText: '₺400',
             );
+            budgetOverIncome = getBudgetDetailText(
+              context,
+              isIncome: true,
+              overSpent: true,
+              budgetAmountText: '₺400',
+            );
             budgetRemaining = getBudgetDetailText(
               context,
               isIncome: true,
               overSpent: false,
+              budgetAmountText: '₺400',
+            );
+
+            appStateSettings['showTotalSpentForBudget'] = true;
+            overspentTotalMode = getAmountPerDayString(
+              context,
+              totalAmount: 500,
+              budgetAmount: 400,
+              budget: budget(income: false),
+              remainingDays: 5,
+            );
+            incomeOverspentTotalMode = getAmountPerDayString(
+              context,
+              totalAmount: 500,
+              budgetAmount: 400,
+              budget: budget(income: true),
+              remainingDays: 5,
+            );
+            budgetOverTotalMode = getBudgetDetailText(
+              context,
+              isIncome: false,
+              overSpent: true,
+              budgetAmountText: '₺400',
+            );
+            budgetOverIncomeTotalMode = getBudgetDetailText(
+              context,
+              isIncome: true,
+              overSpent: true,
               budgetAmountText: '₺400',
             );
             return const SizedBox();
@@ -447,9 +502,26 @@ void main() {
       expect(incomeSaving, contains('biriktirmelisin'));
       expect(incomeSaving, contains('5 gün daha'));
 
-      expect(overspent, contains('aşıldı'));
-      expect(overspent, contains('5 gün daha'));
-      expect(overspent, isNot(contains(')')));
+      expect(overspent, startsWith('Harcama: '));
+      expect(overspent, contains(' · Limit: '));
+      expect(overspent, endsWith(' · 5 gün kaldı'));
+      expect(overspent, isNot(contains('aşıldı')));
+      expect(overspent, isNot(contains('gün daha')));
+      expect(overspent, isNot(contains('/')));
+
+      expect(incomeOverspent, startsWith('Birikim: '));
+      expect(incomeOverspent, contains(' · Hedef: '));
+      expect(incomeOverspent, endsWith(' · 5 gün kaldı'));
+      expect(incomeOverspent, isNot(contains('Harcama')));
+      expect(incomeOverspent, isNot(contains('Limit')));
+
+      expect(overspentTotalMode, startsWith('Aşım: '));
+      expect(overspentTotalMode, contains(' · Limit: '));
+      expect(overspentTotalMode, endsWith(' · 5 gün kaldı'));
+
+      expect(incomeOverspentTotalMode, startsWith('Hedef aşımı: '));
+      expect(incomeOverspentTotalMode, contains(' · Hedef: '));
+      expect(incomeOverspentTotalMode, endsWith(' · 5 gün kaldı'));
 
       expect(goalText, contains('5 gün boyunca günde'));
       expect(goalText, contains('biriktir'));
@@ -460,8 +532,74 @@ void main() {
       expect(goalAmountOnly, isNot(contains('biriktir')));
 
       expect(overdueText, 'Hedefin süresi doldu');
-      expect(budgetOver, ' / ₺400 aşıldı');
+      expect(budgetOver, ' bütçe aşımı');
+      expect(budgetOverIncome, ' hedef aşımı');
       expect(budgetRemaining, ' / ₺400 kaldı');
+      expect(budgetOverTotalMode, ' harcandı');
+      expect(budgetOverIncomeTotalMode, ' biriktirildi');
+    });
+
+    testWidgets('Turkish over-budget captions wrap on narrow cards',
+        (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final now = DateTime.now();
+      final budgetRange = DateTimeRange(
+        start: now.subtract(const Duration(days: 1)),
+        end: now.add(const Duration(days: 3)),
+      );
+      appStateSettings['showTotalSpentForBudget'] = false;
+
+      await tester.pumpWidget(buildLocalizedApp(
+        locale: const Locale('tr'),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: Column(
+              children: [
+                SizedBox(
+                  width: 300,
+                  child: DaySpending(
+                    budget: budget(income: false),
+                    totalAmount: 3048.59,
+                    large: true,
+                    budgetRange: budgetRange,
+                    padding: EdgeInsetsDirectional.zero,
+                  ),
+                ),
+                SizedBox(
+                  width: 300,
+                  child: DaySpending(
+                    budget: budget(income: false),
+                    totalAmount: 3048.59,
+                    large: false,
+                    budgetRange: budgetRange,
+                    padding: EdgeInsetsDirectional.zero,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      final captions = find.textContaining('Harcama:');
+      expect(captions, findsNWidgets(2));
+      expect(
+        find.descendant(
+            of: find.byType(DaySpending), matching: find.byType(FittedBox)),
+        findsNothing,
+      );
+      for (final element in captions.evaluate()) {
+        final paragraph = element.renderObject! as RenderParagraph;
+        expect(paragraph.didExceedMaxLines, isFalse);
+        expect(paragraph.size.width, lessThanOrEqualTo(300));
+        expect(paragraph.size.height, greaterThan(20));
+      }
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('number plus noun uses singular forms in Turkish',

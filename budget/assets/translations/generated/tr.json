@@ -65,7 +65,7 @@
   "tomorrow": "Yarın",
   "remaining-amount-of": "kaldı",
   "spent-amount-of": "harcandı",
-  "overspent-amount-of": "aşıldı",
+  "overspent-amount-of": "bütçe aşımı",
   "onboarding-title-1": "Harcama alışkanlıklarınızı {app} ile takip edin!",
   "onboarding-info-1": "Harcama alışkanlıklarınız hakkında güçlü bilgiler kazanmak için günlük işlemlerinizi girin.",
   "onboarding-title-2": "Bütçe Oluşturun",
@@ -1012,7 +1012,7 @@
   "next-payment-due": "Sonraki Ödeme Sonu",
   "no-categories": "Kategori Yok",
   "saved-amount-of": "biriktirildi",
-  "over-saved-amount-of": "hedef aşıldı",
+  "over-saved-amount-of": "hedef aşımı",
   "of-saving": "tasarruf",
   "set-saving-goals": "Kategori tasarrufu hedefleri belirleyin",
   "edit-saving-goals": "Tasarruf Hedeflerini Düzenle",
@@ -1243,10 +1243,13 @@
   "export-csv-warning-description-local": "CSV'ye dışa aktarma, veri yedekleme olarak kullanılmamalıdır. Bütçeler ve ayrıntılı uygulama verileri CSV'de dışa aktarılmaz! Lütfen aşağıdaki Cashew Veri Dosyasını Dışa Aktar ayarını kullanın.",
   "budget-daily-savings": "Günde {amount} biriktirmelisin, {days}",
   "budget-daily-spending": "Günde {amount} harcayabilirsin, {days}",
-  "budget-daily-over": "{spent} / {budget} aşıldı, {days}",
+  "budget-daily-over": "Harcama: {spent} · Limit: {budget} · {days} kaldı",
   "goal-daily-amount": "{days} boyunca günde {amount}",
   "goal-daily-save": "{days} boyunca günde {amount} biriktir",
   "goal-daily-spend": "{days} boyunca günde {amount} harca",
   "goal-daily-collect": "{days} boyunca günde {amount} tahsil et",
-  "goal-daily-pay": "{days} boyunca günde {amount} öde"
+  "goal-daily-pay": "{days} boyunca günde {amount} öde",
+  "budget-daily-over-excess": "Aşım: {spent} · Limit: {budget} · {days} kaldı",
+  "budget-daily-over-savings": "Birikim: {spent} · Hedef: {budget} · {days} kaldı",
+  "budget-daily-over-goal": "Hedef aşımı: {spent} · Hedef: {budget} · {days} kaldı"
 }

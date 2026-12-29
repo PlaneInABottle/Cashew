@@ -1481,6 +1481,7 @@ String getBudgetDetailText(
         : (showTotalSpent ? "spent-amount-of" : "remaining-amount-of");
   }
   if (isTurkishLocale(context)) {
+    if (overSpent) return " " + key.tr();
     return " / " + budgetAmountText + " " + key.tr();
   }
   if (overSpent) return getBudgetOverSpentText(isIncome) + budgetAmountText;

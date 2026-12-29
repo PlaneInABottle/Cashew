@@ -1,0 +1,186 @@
+import 'dart:convert';
+import 'dart:ui' show SemanticsAction;
+
+import 'package:budget/pages/addTransactionPage.dart';
+import 'package:budget/struct/databaseGlobal.dart';
+import 'package:budget/struct/defaultPreferences.dart';
+import 'package:budget/struct/settings.dart';
+import 'package:budget/widgets/bottomNavBar.dart';
+import 'package:budget/widgets/fab.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'file_asset_loader.dart';
+
+Widget _buildApp(Widget home) {
+  return EasyLocalization(
+    key: const ValueKey('home-add-action-test'),
+    supportedLocales: const [Locale('en')],
+    path: 'assets/translations/generated',
+    fallbackLocale: const Locale('en'),
+    startLocale: const Locale('en'),
+    saveLocale: false,
+    assetLoader: const FileAssetLoader(),
+    useFallbackTranslations: true,
+    child: Builder(
+      builder: (context) => MaterialApp(
+        debugShowCheckedModeBanner: false,
+        locale: context.locale,
+        supportedLocales: context.supportedLocales,
+        localizationsDelegates: context.localizationDelegates,
+        theme: ThemeData(
+          brightness: Brightness.dark,
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: const Color(0xFF008577),
+            brightness: Brightness.dark,
+          ),
+          useMaterial3: true,
+        ),
+        home: home,
+      ),
+    ),
+  );
+}
+
+Widget _compactShell({required int pageIndex}) {
+  return Scaffold(
+    body: Column(
+      children: [
+        SizedBox(
+          key: const Key('compact-home-chart'),
+          width: double.infinity,
+          height: 200,
+        ),
+        Expanded(
+          child: SingleChildScrollView(
+            child: Column(
+              children: [
+                for (int i = 0; i < 40; i++)
+                  SizedBox(
+                    key: Key('transaction-amount-$i'),
+                    height: 44,
+                    child: Text('Amount $i'),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    ),
+    bottomNavigationBar: BottomNavBar(
+      currentNavigationStackedIndex: pageIndex,
+      onChanged: (_) {},
+    ),
+  );
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late Map<String, dynamic> defaults;
+
+  setUpAll(() async {
+    SharedPreferences.setMockInitialValues({});
+    sharedPreferences = await SharedPreferences.getInstance();
+    await EasyLocalization.ensureInitialized();
+    defaults = await getDefaultPreferences();
+  });
+
+  setUp(() {
+    appStateSettings = jsonDecode(jsonEncode(defaults)) as Map<String, dynamic>;
+    appStateSettings['materialYou'] = true;
+    appStateSettings['outlinedIcons'] = false;
+    appStateSettings['batterySaver'] = true;
+    appStateSettings['appAnimations'] = AppAnimations.all.index;
+    appStateSettings['expandedNavigationSidebar'] = false;
+  });
+
+  Future<void> setCompactPhoneSurface(WidgetTester tester,
+      {double bottomInset = 0}) async {
+    tester.view.physicalSize = const Size(411, 891);
+    tester.view.devicePixelRatio = 1.0;
+    tester.view.padding = FakeViewPadding(bottom: bottomInset);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPadding);
+  }
+
+  testWidgets('compact Home navigation places add action inside bottom bar',
+      (tester) async {
+    await setCompactPhoneSurface(tester);
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(_buildApp(_compactShell(pageIndex: 0)));
+    await tester.pumpAndSettle();
+
+    expect(find.byTooltip('Add Transaction'), findsOneWidget);
+    expect(find.bySemanticsLabel('Add Transaction'), findsOneWidget);
+    final addSemantics =
+        tester.getSemantics(find.bySemanticsLabel('Add Transaction'));
+    expect(
+        addSemantics.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+    expect(find.byType(AddFAB), findsOneWidget);
+
+    final bodyRect =
+        tester.getRect(find.byKey(const Key('compact-home-chart')));
+    final navRect = tester.getRect(find.byType(BottomNavBar));
+    final addRect = tester.getRect(find.byType(AddFAB));
+    expect(bodyRect.width, 411);
+    expect(bodyRect.height, 200);
+    expect(navRect.height, lessThanOrEqualTo(81));
+    expect(addRect.shortestSide, greaterThanOrEqualTo(48));
+    expect(addRect.top, greaterThanOrEqualTo(navRect.top));
+    expect(addRect.bottom, lessThanOrEqualTo(navRect.bottom));
+    expect(addRect.left, greaterThanOrEqualTo(navRect.left));
+    expect(addRect.right, lessThanOrEqualTo(navRect.right));
+    expect(addRect.top, greaterThanOrEqualTo(bodyRect.bottom));
+
+    final fab = tester.widget<FAB>(
+      find.descendant(of: find.byType(AddFAB), matching: find.byType(FAB)),
+    );
+    expect(fab.tooltip, 'Add Transaction');
+    expect(fab.onLongPress, isNotNull);
+    expect(fab.openPage, isA<AddTransactionPage>());
+    expect(tester.takeException(), isNull);
+    semantics.dispose();
+  });
+
+  testWidgets('add action stays consistent across compact navigation tabs',
+      (tester) async {
+    await setCompactPhoneSurface(tester);
+    for (final pageIndex in [0, 1, 2, 14]) {
+      await tester.pumpWidget(
+        _buildApp(_compactShell(pageIndex: pageIndex)),
+      );
+      await tester.pumpAndSettle();
+      final navRect = tester.getRect(find.byType(BottomNavBar));
+      final addRect = tester.getRect(find.byType(AddFAB));
+      expect(find.byTooltip('Add Transaction'), findsOneWidget);
+      expect(addRect.top, greaterThanOrEqualTo(navRect.top));
+      expect(addRect.bottom, lessThanOrEqualTo(navRect.bottom));
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    }
+  });
+
+  testWidgets('compact iOS navigation keeps add action inside bottom bar',
+      (tester) async {
+    appStateSettings['iOSEmulate'] = true;
+    await setCompactPhoneSurface(tester, bottomInset: 24);
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(_buildApp(_compactShell(pageIndex: 0)));
+    await tester.pumpAndSettle();
+
+    expect(find.bySemanticsLabel('Add Transaction'), findsOneWidget);
+    final navRect = tester.getRect(find.byType(BottomNavBar));
+    final addRect = tester.getRect(find.byType(AddFAB));
+    expect(addRect.shortestSide, greaterThanOrEqualTo(48));
+    expect(addRect.top, greaterThanOrEqualTo(navRect.top));
+    expect(addRect.bottom, lessThanOrEqualTo(navRect.bottom));
+    expect(addRect.left, greaterThanOrEqualTo(navRect.left));
+    expect(addRect.right, lessThanOrEqualTo(navRect.right));
+    expect(tester.takeException(), isNull);
+    semantics.dispose();
+  });
+}

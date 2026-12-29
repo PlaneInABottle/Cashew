@@ -16,6 +16,8 @@ class AddFAB extends StatelessWidget {
     this.enableLongPress = false,
     this.color,
     this.colorIcon,
+    this.fabSize,
+    this.borderRadius,
     super.key,
   });
   final Widget? openPage;
@@ -24,6 +26,8 @@ class AddFAB extends StatelessWidget {
   final bool enableLongPress;
   final Color? color;
   final Color? colorIcon;
+  final double? fabSize;
+  final double? borderRadius;
 
   @override
   Widget build(BuildContext context) {
@@ -36,8 +40,9 @@ class AddFAB extends StatelessWidget {
           : Icons.add_rounded,
       openPage: openPage,
       onTap: onTap,
-      fabSize: getIsFullScreen(context) == false ? 60 : 70,
-      borderRadius: getIsFullScreen(context) == false ? 18 : 22,
+      fabSize: fabSize ?? (getIsFullScreen(context) == false ? 60 : 70),
+      borderRadius:
+          borderRadius ?? (getIsFullScreen(context) == false ? 18 : 22),
       onLongPress: () {
         openBottomSheet(
           context,
@@ -113,51 +118,63 @@ class FAB extends StatelessWidget {
       borderRadius: borderRadius,
       closedColor: containerColor,
       button: (openContainer) {
+        Widget button = Tappable(
+          color: containerColor,
+          onTap: () {
+            if (onTap != null)
+              onTap!();
+            else
+              openContainer();
+          },
+          onLongPress: onLongPress,
+          child: OutlinedContainer(
+            enabled: isOutlined,
+            borderRadius: borderRadius,
+            child: Builder(builder: (context) {
+              Widget fabIcon = SizedBox(
+                height: fabSize,
+                width: fabSize,
+                child: Center(
+                  child: Icon(
+                    iconData,
+                    color: iconColor,
+                  ),
+                ),
+              );
+              if (label != null)
+                return Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    fabIcon,
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(
+                          top: 5, bottom: 5, end: 20),
+                      child: TextFont(
+                        text: label ?? "",
+                        fontSize: labelSize,
+                        textColor: iconColor,
+                      ),
+                    ),
+                  ],
+                );
+              return fabIcon;
+            }),
+          ),
+        );
+        if (tooltip != null && tooltip!.isNotEmpty) {
+          return Semantics(
+            button: true,
+            label: tooltip,
+            child: Tooltip(
+              message: tooltip!,
+              excludeFromSemantics: true,
+              child: button,
+            ),
+          );
+        }
         return Tooltip(
           message: tooltip ?? "",
-          child: Tappable(
-            color: containerColor,
-            onTap: () {
-              if (onTap != null)
-                onTap!();
-              else
-                openContainer();
-            },
-            onLongPress: onLongPress,
-            child: OutlinedContainer(
-              enabled: isOutlined,
-              borderRadius: borderRadius,
-              child: Builder(builder: (context) {
-                Widget fabIcon = SizedBox(
-                  height: fabSize,
-                  width: fabSize,
-                  child: Center(
-                    child: Icon(
-                      iconData,
-                      color: iconColor,
-                    ),
-                  ),
-                );
-                if (label != null)
-                  return Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      fabIcon,
-                      Padding(
-                        padding: const EdgeInsetsDirectional.only(
-                            top: 5, bottom: 5, end: 20),
-                        child: TextFont(
-                          text: label ?? "",
-                          fontSize: labelSize,
-                          textColor: iconColor,
-                        ),
-                      ),
-                    ],
-                  );
-                return fabIcon;
-              }),
-            ),
-          ),
+          child: button,
         );
       },
       openPage: openPage ?? Container(),
