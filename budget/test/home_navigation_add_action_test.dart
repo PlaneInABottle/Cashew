@@ -7,6 +7,8 @@ import 'package:budget/struct/defaultPreferences.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:budget/widgets/bottomNavBar.dart';
 import 'package:budget/widgets/fab.dart';
+import 'package:budget/widgets/framework/navigation_bar/navigation_bar.dart'
+    as app_nav;
 import 'package:budget/widgets/navigationFramework.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -46,10 +48,10 @@ Widget _buildApp(Widget home) {
 }
 
 Widget _compactShell({required int pageIndex, Widget? contextualFab}) {
-  return Scaffold(
-    body: Stack(
-      children: [
-        Column(
+  return Stack(
+    children: [
+      Scaffold(
+        body: Column(
           children: [
             SizedBox(
               key: const Key('compact-home-chart'),
@@ -72,27 +74,28 @@ Widget _compactShell({required int pageIndex, Widget? contextualFab}) {
             ),
           ],
         ),
-        if (contextualFab != null)
-          Align(
-            alignment: AlignmentDirectional.bottomEnd,
-            child: Padding(
-              padding: const EdgeInsetsDirectional.only(end: 15, bottom: 95),
-              child: contextualFab,
-            ),
+        bottomNavigationBar: BottomNavBar(
+          currentNavigationStackedIndex: pageIndex,
+          onChanged: (_) {},
+        ),
+      ),
+      if (contextualFab != null)
+        Align(
+          alignment: AlignmentDirectional.bottomEnd,
+          child: Padding(
+            padding: const EdgeInsetsDirectional.only(end: 15, bottom: 95),
+            child: contextualFab,
           ),
-      ],
-    ),
-    bottomNavigationBar: BottomNavBar(
-      currentNavigationStackedIndex: pageIndex,
-      onChanged: (_) {},
-    ),
+        ),
+      PageGenericAddAction(currentPage: pageIndex),
+    ],
   );
 }
 
 Widget _wideShell({required int pageIndex}) {
   return Stack(children: [
     const Scaffold(body: SizedBox.expand()),
-    SidebarGenericAddAction(currentPage: pageIndex),
+    PageGenericAddAction(currentPage: pageIndex),
   ]);
 }
 
@@ -121,9 +124,11 @@ void main() {
     tester.view.physicalSize = const Size(411, 891);
     tester.view.devicePixelRatio = 1.0;
     tester.view.padding = FakeViewPadding(bottom: bottomInset);
+    tester.view.viewPadding = FakeViewPadding(bottom: bottomInset);
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPadding);
+    addTearDown(tester.view.resetViewPadding);
   }
 
   Future<void> setWideSurface(WidgetTester tester) async {
@@ -133,7 +138,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
   }
 
-  testWidgets('compact Home navigation places add action inside bottom bar',
+  testWidgets('compact Home navigation uses floating add action above bottom bar',
       (tester) async {
     await setCompactPhoneSurface(tester);
     final semantics = tester.ensureSemantics();
@@ -147,6 +152,11 @@ void main() {
     expect(
         addSemantics.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
     expect(find.byType(AddFAB), findsOneWidget);
+    expect(
+      find.descendant(
+          of: find.byType(BottomNavBar), matching: find.byType(AddFAB)),
+      findsNothing,
+    );
 
     final bodyRect =
         tester.getRect(find.byKey(const Key('compact-home-chart')));
@@ -155,17 +165,29 @@ void main() {
     expect(bodyRect.width, 411);
     expect(bodyRect.height, 200);
     expect(navRect.height, lessThanOrEqualTo(81));
-    expect(addRect.shortestSide, greaterThanOrEqualTo(48));
-    expect(addRect.top, greaterThanOrEqualTo(navRect.top));
-    expect(addRect.bottom, lessThanOrEqualTo(navRect.bottom));
+    expect(addRect.width, 60);
+    expect(addRect.height, 60);
+    expect(addRect.right, 411 - 15);
+    expect(navRect.top - addRect.bottom, 15);
     expect(addRect.left, greaterThanOrEqualTo(navRect.left));
     expect(addRect.right, lessThanOrEqualTo(navRect.right));
     expect(addRect.top, greaterThanOrEqualTo(bodyRect.bottom));
+
+    final destinations = find.byType(app_nav.NavigationDestination);
+    expect(destinations, findsNWidgets(4));
+    final tabRects = [
+      for (int i = 0; i < 4; i++) tester.getRect(destinations.at(i)),
+    ];
+    for (final rect in tabRects) {
+      expect(rect.width, moreOrLessEquals(411 / 4));
+    }
 
     final fab = tester.widget<FAB>(
       find.descendant(of: find.byType(AddFAB), matching: find.byType(FAB)),
     );
     expect(fab.tooltip, 'Add Transaction');
+    expect(fab.fabSize, 60);
+    expect(fab.borderRadius, 18);
     expect(fab.onLongPress, isNotNull);
     expect(fab.openPage, isA<AddTransactionPage>());
     expect(tester.takeException(), isNull);
@@ -183,17 +205,25 @@ void main() {
       final navRect = tester.getRect(find.byType(BottomNavBar));
       final addRect = tester.getRect(find.byType(AddFAB));
       expect(find.byTooltip('Add Transaction'), findsOneWidget);
-      expect(addRect.top, greaterThanOrEqualTo(navRect.top));
-      expect(addRect.bottom, lessThanOrEqualTo(navRect.bottom));
+      expect(addRect.width, 60);
+      expect(addRect.height, 60);
+      expect(addRect.right, 411 - 15);
+      expect(navRect.top - addRect.bottom, 15);
+      expect(
+        find.descendant(
+            of: find.byType(BottomNavBar), matching: find.byType(AddFAB)),
+        findsNothing,
+      );
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       await tester.pump();
     }
   });
 
-  testWidgets('compact extended pages hide generic add action', (tester) async {
+  testWidgets('compact extended and More pages hide generic add action',
+      (tester) async {
     await setCompactPhoneSurface(tester);
-    for (final pageIndex in [3, 5, 7, 9, 15, 16, 17]) {
+    for (final pageIndex in [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 17]) {
       await tester.pumpWidget(
         _buildApp(_compactShell(pageIndex: pageIndex)),
       );
@@ -213,8 +243,6 @@ void main() {
       pageIndex: 5,
       contextualFab: AddFAB(
         tooltip: 'Add Subscription',
-        fabSize: 48,
-        borderRadius: 15,
       ),
     )));
     await tester.pumpAndSettle();
@@ -226,12 +254,18 @@ void main() {
           of: find.byType(BottomNavBar), matching: find.byType(AddFAB)),
       findsNothing,
     );
+    expect(
+      find.descendant(
+          of: find.byType(PageGenericAddAction),
+          matching: find.byType(AddFAB)),
+      findsNothing,
+    );
     expect(find.byType(AddFAB), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets(
-      'wide sidebar add overlay is gated and hidden under pushed routes',
+      'wide floating add action is gated and hidden under pushed routes',
       (tester) async {
     await setWideSurface(tester);
 
@@ -240,13 +274,20 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byTooltip('Add Transaction'), findsOneWidget);
       expect(find.byType(AddFAB), findsOneWidget);
+      final addRect = tester.getRect(find.byType(AddFAB));
+      expect(addRect.width, 70);
+      expect(addRect.height, 70);
+      expect(addRect.right, 1200 - 15);
+      expect(addRect.bottom, 800 - 15);
+      expect(tester.takeException(), isNull);
     }
 
-    for (final pageIndex in [3, 5, 7, 9, 15]) {
+    for (final pageIndex in [3, 4, 5, 7, 9, 15]) {
       await tester.pumpWidget(_buildApp(_wideShell(pageIndex: pageIndex)));
       await tester.pumpAndSettle();
       expect(find.byType(AddFAB), findsNothing);
       expect(find.byTooltip('Add Transaction'), findsNothing);
+      expect(tester.takeException(), isNull);
     }
 
     await tester.pumpWidget(_buildApp(_wideShell(pageIndex: 0)));
@@ -254,7 +295,7 @@ void main() {
     expect(find.byTooltip('Add Transaction'), findsOneWidget);
 
     final navigator =
-        Navigator.of(tester.element(find.byType(SidebarGenericAddAction)));
+        Navigator.of(tester.element(find.byType(PageGenericAddAction)));
     navigator.push(MaterialPageRoute(
       builder: (_) => Scaffold(
         body: Stack(
@@ -264,8 +305,6 @@ void main() {
               alignment: Alignment.bottomRight,
               child: AddFAB(
                 tooltip: 'Add Subscription',
-                fabSize: 48,
-                borderRadius: 15,
               ),
             ),
           ],
@@ -280,7 +319,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('compact iOS navigation keeps add action inside bottom bar',
+  testWidgets('compact iOS navigation keeps floating add action above bottom bar',
       (tester) async {
     appStateSettings['iOSEmulate'] = true;
     await setCompactPhoneSurface(tester, bottomInset: 24);
@@ -291,11 +330,22 @@ void main() {
     expect(find.bySemanticsLabel('Add Transaction'), findsOneWidget);
     final navRect = tester.getRect(find.byType(BottomNavBar));
     final addRect = tester.getRect(find.byType(AddFAB));
-    expect(addRect.shortestSide, greaterThanOrEqualTo(48));
-    expect(addRect.top, greaterThanOrEqualTo(navRect.top));
-    expect(addRect.bottom, lessThanOrEqualTo(navRect.bottom));
+    expect(addRect.width, 60);
+    expect(addRect.height, 60);
+    expect(addRect.right, 411 - 15);
+    expect(addRect.bottom, lessThanOrEqualTo(navRect.top - 15));
     expect(addRect.left, greaterThanOrEqualTo(navRect.left));
-    expect(addRect.right, lessThanOrEqualTo(navRect.right));
+    expect(
+      find.descendant(
+          of: find.byType(BottomNavBar), matching: find.byType(AddFAB)),
+      findsNothing,
+    );
+    final tabs = find.byType(NavBarIcon);
+    expect(tabs, findsNWidgets(4));
+    final tabRects = [for (int i = 0; i < 4; i++) tester.getRect(tabs.at(i))];
+    for (final rect in tabRects) {
+      expect(rect.width, moreOrLessEquals(tabRects.first.width));
+    }
     expect(tester.takeException(), isNull);
     semantics.dispose();
 

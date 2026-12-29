@@ -16,8 +16,6 @@ class AddFAB extends StatelessWidget {
     this.enableLongPress = false,
     this.color,
     this.colorIcon,
-    this.fabSize,
-    this.borderRadius,
     super.key,
   });
   final Widget? openPage;
@@ -26,8 +24,6 @@ class AddFAB extends StatelessWidget {
   final bool enableLongPress;
   final Color? color;
   final Color? colorIcon;
-  final double? fabSize;
-  final double? borderRadius;
 
   @override
   Widget build(BuildContext context) {
@@ -40,9 +36,8 @@ class AddFAB extends StatelessWidget {
           : Icons.add_rounded,
       openPage: openPage,
       onTap: onTap,
-      fabSize: fabSize ?? (getIsFullScreen(context) == false ? 60 : 70),
-      borderRadius:
-          borderRadius ?? (getIsFullScreen(context) == false ? 18 : 22),
+      fabSize: getIsFullScreen(context) == false ? 60 : 70,
+      borderRadius: getIsFullScreen(context) == false ? 18 : 22,
       onLongPress: () {
         openBottomSheet(
           context,

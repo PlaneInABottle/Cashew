@@ -588,18 +588,18 @@ class PageNavigationFrameworkState extends State<PageNavigationFramework> {
           },
         ),
       ),
-      // On wide/sidebar layouts the bottom bar is hidden. Keep the generic add
-      // action inside this route (so pushed routes with contextual FABs never
-      // show a duplicate plus) and gate it to the same main pages as the
-      // compact bottom-bar action.
-      if (getIsFullScreen(context))
-        SidebarGenericAddAction(currentPage: currentPage),
+      PageGenericAddAction(currentPage: currentPage),
     ]);
   }
 }
 
-class SidebarGenericAddAction extends StatelessWidget {
-  const SidebarGenericAddAction({required this.currentPage, super.key});
+// Main page indices that show the generic add-transaction action.
+// Extended pages (for example Subscriptions or wallet editing) provide their
+// own contextual action instead.
+const List<int> genericAddFABPageIndices = [0, 1, 2, 14];
+
+class PageGenericAddAction extends StatelessWidget {
+  const PageGenericAddAction({required this.currentPage, super.key});
   final int currentPage;
 
   @override
