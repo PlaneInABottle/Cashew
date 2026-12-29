@@ -1,6 +1,5 @@
 import 'package:budget/functions.dart';
 import 'package:budget/main.dart';
-import 'package:budget/pages/addTransactionPage.dart';
 import 'package:budget/pages/editCategoriesPage.dart';
 import 'package:budget/pages/exchangeRatesPage.dart';
 import 'package:budget/struct/defaultPreferences.dart';
@@ -9,9 +8,7 @@ import 'package:budget/struct/settings.dart';
 import 'package:budget/widgets/accountAndBackup.dart';
 import 'package:budget/widgets/animatedExpanded.dart';
 import 'package:budget/widgets/navigationFramework.dart';
-import 'package:budget/widgets/framework/popupFramework.dart';
 import 'package:budget/widgets/openBottomSheet.dart';
-import 'package:budget/widgets/openPopup.dart';
 import 'package:budget/widgets/tappable.dart';
 import 'package:budget/widgets/timeDigits.dart';
 import 'package:budget/widgets/util/showDatePicker.dart';
@@ -265,7 +262,6 @@ class NavigationSidebarState extends State<NavigationSidebar> {
                                     ? 40
                                     : 0,
                               ),
-                              NavigationSidebarAddButton(),
                               NavigationSidebarButtonWithNavBarIconData(
                                 navBarIconDataKey: "home",
                                 currentPageIndex: selectedIndex,
@@ -613,7 +609,6 @@ class NavigationSidebarButton extends StatelessWidget {
     required this.label,
     required this.isSelected,
     required this.onTap,
-    this.onLongPress,
     this.trailing = const SizedBox.shrink(),
     this.popRoutes = true,
   });
@@ -622,7 +617,6 @@ class NavigationSidebarButton extends StatelessWidget {
   final double iconScale;
   final String label;
   final bool isSelected;
-  final VoidCallback? onLongPress;
   final Widget trailing;
   final Function() onTap;
   final bool popRoutes;
@@ -678,7 +672,6 @@ class NavigationSidebarButton extends StatelessWidget {
                   ? Theme.of(context).colorScheme.secondaryContainer
                   : null,
               onTap: handleTap,
-              onLongPress: onLongPress,
               child: AnimatedSizeSwitcher(
                 sizeDuration:
                     appStateSettings["appAnimations"] != AppAnimations.all.index
@@ -727,36 +720,6 @@ class NavigationSidebarButton extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class NavigationSidebarAddButton extends StatelessWidget {
-  const NavigationSidebarAddButton({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return NavigationSidebarButton(
-      icon: appStateSettings["outlinedIcons"]
-          ? Icons.add_outlined
-          : Icons.add_rounded,
-      label: "add-transaction".tr(),
-      isSelected: false,
-      popRoutes: false,
-      onTap: () {
-        pushRoute(
-          navigatorKey.currentContext ?? context,
-          AddTransactionPage(
-            routesToPopAfterDelete: RoutesToPopAfterDelete.None,
-          ),
-        );
-      },
-      onLongPress: () {
-        openBottomSheet(
-          navigatorKey.currentContext ?? context,
-          PopupFramework(child: AddMoreThingsPopup()),
-        );
-      },
     );
   }
 }

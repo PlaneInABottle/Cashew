@@ -23,6 +23,11 @@ import 'package:flutter/material.dart'
 import 'package:budget/colors.dart';
 import 'package:flutter/services.dart';
 
+// Main page indices that show the generic add-transaction action.
+// Extended pages (for example Subscriptions or wallet editing) provide their
+// own contextual action instead.
+const List<int> genericAddFABPageIndices = [0, 1, 2, 14];
+
 class BottomNavBar extends StatefulWidget {
   const BottomNavBar(
       {required this.onChanged,
@@ -124,6 +129,8 @@ class BottomNavBarState extends State<BottomNavBar> {
     // The index of the actual navigation bar, this is not the navigation stack index
     int navigationBarIndex = getNavigationBarIndexFromStackedIndex(
         widget.currentNavigationStackedIndex);
+    final bool showAddAction =
+        genericAddFABPageIndices.contains(widget.currentNavigationStackedIndex);
 
     if (getIsFullScreen(context)) return SizedBox.shrink();
     if (getPlatform() == PlatformOS.isIOS) {
@@ -218,10 +225,17 @@ class BottomNavBarState extends State<BottomNavBar> {
                   currentNavigationBarIndex: navigationBarIndex,
                 ),
               ),
-              SizedBox(
-                width: 56,
-                child: Center(child: _buildAddTransactionAction(context)),
-              ),
+              if (showAddAction)
+                SizedBox(
+                  width: 56,
+                  child: Center(child: _buildAddTransactionAction(context)),
+                )
+              else
+                NavBarSpaceButton(
+                  onPress: () => onItemTapped(3),
+                  flex: 9,
+                  child: Container(),
+                ),
             ],
           ),
         ),
@@ -340,17 +354,18 @@ class BottomNavBarState extends State<BottomNavBar> {
               ),
             ),
           ),
-          SafeArea(
-            top: false,
-            left: false,
-            right: false,
-            bottom: true,
-            child: SizedBox(
-              width: 56,
-              height: 80,
-              child: Center(child: _buildAddTransactionAction(context)),
+          if (showAddAction)
+            SafeArea(
+              top: false,
+              left: false,
+              right: false,
+              bottom: true,
+              child: SizedBox(
+                width: 56,
+                height: 80,
+                child: Center(child: _buildAddTransactionAction(context)),
+              ),
             ),
-          ),
         ],
       ),
     );

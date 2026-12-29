@@ -40,6 +40,7 @@ import 'package:budget/widgets/accountAndBackup.dart';
 import 'package:budget/widgets/bottomNavBar.dart';
 import 'package:budget/widgets/button.dart';
 import 'package:budget/widgets/categoryIcon.dart';
+import 'package:budget/widgets/fab.dart';
 import 'package:budget/widgets/framework/popupFramework.dart';
 import 'package:budget/widgets/iconButtonScaled.dart';
 import 'package:budget/widgets/importDB.dart';
@@ -567,23 +568,61 @@ class PageNavigationFrameworkState extends State<PageNavigationFramework> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      resizeToAvoidBottomInset: false,
-      body: FadeIndexedStack(
-        children: [...pages, ...pagesExtended],
-        index: currentPage,
-        duration: !kIsWeb
-            ? Duration.zero
-            : appStateSettings["batterySaver"]
-                ? Duration.zero
-                : Duration(milliseconds: 300),
+    return Stack(children: [
+      Scaffold(
+        resizeToAvoidBottomInset: false,
+        body: FadeIndexedStack(
+          children: [...pages, ...pagesExtended],
+          index: currentPage,
+          duration: !kIsWeb
+              ? Duration.zero
+              : appStateSettings["batterySaver"]
+                  ? Duration.zero
+                  : Duration(milliseconds: 300),
+        ),
+        extendBody: false,
+        bottomNavigationBar: BottomNavBar(
+          currentNavigationStackedIndex: currentPage,
+          onChanged: (index) {
+            changePage(index);
+          },
+        ),
       ),
-      extendBody: false,
-      bottomNavigationBar: BottomNavBar(
-        currentNavigationStackedIndex: currentPage,
-        onChanged: (index) {
-          changePage(index);
-        },
+      // On wide/sidebar layouts the bottom bar is hidden. Keep the generic add
+      // action inside this route (so pushed routes with contextual FABs never
+      // show a duplicate plus) and gate it to the same main pages as the
+      // compact bottom-bar action.
+      if (getIsFullScreen(context))
+        SidebarGenericAddAction(currentPage: currentPage),
+    ]);
+  }
+}
+
+class SidebarGenericAddAction extends StatelessWidget {
+  const SidebarGenericAddAction({required this.currentPage, super.key});
+  final int currentPage;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!(ModalRoute.of(context)?.isCurrent ?? true))
+      return const SizedBox.shrink();
+    return Align(
+      alignment: AlignmentDirectional.bottomEnd,
+      child: Padding(
+        padding: EdgeInsetsDirectional.only(
+          bottom: getHeightNavigationSidebar(context) + 15,
+          end: 15,
+        ),
+        child: AnimateFAB(
+          key: ValueKey(1),
+          fab: AddFAB(
+            tooltip: "add-transaction".tr(),
+            openPage: AddTransactionPage(
+              routesToPopAfterDelete: RoutesToPopAfterDelete.None,
+            ),
+          ),
+          condition: genericAddFABPageIndices.contains(currentPage),
+        ),
       ),
     );
   }
