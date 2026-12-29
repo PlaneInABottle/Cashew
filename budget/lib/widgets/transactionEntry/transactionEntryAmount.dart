@@ -24,9 +24,33 @@ class TransactionEntryAmount extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AllWallets allWallets = Provider.of<AllWallets>(context);
+    final TransactionWallet? transactionWallet =
+        allWallets.indexedByPk[transaction.walletFk];
+    final String locale = Localizations.localeOf(context).toLanguageTag();
     double count = transaction.amount.abs() *
-        (amountRatioToPrimaryCurrencyGivenPk(
-            Provider.of<AllWallets>(context), transaction.walletFk));
+        (amountRatioToPrimaryCurrencyGivenPk(allWallets, transaction.walletFk));
+    final String? foreignText = transaction.foreignAmount != null &&
+            transaction.foreignCurrency != null
+        ? convertForeignAmountToMoney(
+            transaction.foreignAmount!,
+            currencyKey: transaction.foreignCurrency!,
+            decimals: foreignAmountDisplayDecimals(
+              transaction.foreignAmount!,
+              transactionWallet?.decimals ?? 2,
+            ),
+            localeOverride: locale,
+          )
+        : null;
+    final String otherCurrencyText = convertToMoney(
+      allWallets,
+      transaction.amount.abs(),
+      decimals: transactionWallet?.decimals ?? 2,
+      allDecimals: true,
+      currencyKey: transactionWallet?.currency,
+      addCurrencyName: true,
+      localeOverride: locale,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.end,
       mainAxisAlignment: MainAxisAlignment.center,
@@ -63,9 +87,10 @@ class TransactionEntryAmount extends StatelessWidget {
                               ? '≈ '
                               : '') +
                           convertToMoney(
-                            Provider.of<AllWallets>(context),
+                            allWallets,
                             number,
                             finalNumber: count,
+                            localeOverride: locale,
                           ),
                       fontSize: 19 - (showOtherCurrency ? 1 : 0),
                       fontWeight: FontWeight.bold,
@@ -78,19 +103,13 @@ class TransactionEntryAmount extends StatelessWidget {
             ),
           ],
         ),
-        // Keep the wallet amount visible when the primary currency differs.
-        if (!showOtherCurrency &&
-            transaction.foreignAmount != null &&
-            transaction.foreignCurrency != null)
+        // Keep the foreign original visible in every currency display mode,
+        // but never repeat the exact wallet line.
+        if (foreignText != null &&
+            (!showOtherCurrency || foreignText != otherCurrencyText))
           TextFont(
-            text: convertToMoney(
-              Provider.of<AllWallets>(context),
-              transaction.foreignAmount!,
-              currencyKey: transaction.foreignCurrency,
-              customSymbol: '',
-              addCurrencyName: true,
-              decimals: 8,
-            ),
+            key: const Key('transaction-foreign-original'),
+            text: foreignText,
             fontSize: 12,
             maxLines: 1,
           ),
@@ -98,18 +117,7 @@ class TransactionEntryAmount extends StatelessWidget {
           child: showOtherCurrency
               ? TextFont(
                   key: ValueKey(1),
-                  text: convertToMoney(
-                    Provider.of<AllWallets>(context),
-                    transaction.amount.abs(),
-                    decimals: Provider.of<AllWallets>(context)
-                            .indexedByPk[transaction.walletFk]
-                            ?.decimals ??
-                        2,
-                    currencyKey: Provider.of<AllWallets>(context)
-                        .indexedByPk[transaction.walletFk]
-                        ?.currency,
-                    addCurrencyName: true,
-                  ),
+                  text: otherCurrencyText,
                   fontSize: 12,
                   textColor: getTransactionAmountColor(context, transaction),
                 )

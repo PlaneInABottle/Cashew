@@ -474,7 +474,8 @@ void mergeWalletPopup(
           selectedWalletResult.walletPk,
         );
         if (!moved) {
-          openSnackbar(SnackbarMessage(title: 'fx-incompatible'.tr()));
+          openSnackbar(
+              SnackbarMessage(title: 'fx-wallet-merge-incompatible'.tr()));
           return;
         }
         if (walletOriginal.walletPk == "0") {

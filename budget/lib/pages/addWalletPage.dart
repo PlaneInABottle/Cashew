@@ -2,6 +2,7 @@ import 'package:budget/database/tables.dart';
 import 'package:budget/functions.dart';
 import 'package:budget/pages/addTransactionPage.dart';
 import 'package:budget/pages/editWalletsPage.dart';
+import 'package:budget/pages/exchangeRatesPage.dart';
 import 'package:budget/pages/settingsPage.dart';
 import 'package:budget/struct/currencyFunctions.dart';
 import 'package:budget/struct/databaseGlobal.dart';
@@ -96,7 +97,8 @@ class _AddWalletPageState extends State<AddWalletPage> {
         currentCurrencyCode(original.currency) !=
             currentCurrencyCode(selectedCurrency) &&
         await database.walletHasForeignExpenses(original.walletPk)) {
-      openSnackbar(SnackbarMessage(title: 'fx-incompatible'.tr()));
+      openSnackbar(
+          SnackbarMessage(title: 'fx-wallet-currency-incompatible'.tr()));
       return false;
     }
     print("Added wallet");
@@ -1094,8 +1096,18 @@ class _TransferBalancePopupState extends State<TransferBalancePopup> {
     });
   }
 
+  String _walletChipLabel(AllWallets allWallets, TransactionWallet? wallet) {
+    if (wallet == null) return "select-account".tr();
+    final name = getWalletStringName(allWallets, wallet);
+    final code = normalizeTransferCurrency(wallet.currency)?.toUpperCase() ?? "";
+    if (code.isEmpty || name.toUpperCase().contains(code)) return name;
+    return name + "\n" + code;
+  }
+
   Widget walletSelector(TransactionWallet? wallet,
       Function(TransactionWallet wallet) onSelected) {
+    final AllWallets allWallets =
+        Provider.of<AllWallets>(context, listen: false);
     return Opacity(
       opacity: wallet == null ? 0.5 : 1,
       child: AnimatedSizeSwitcher(
@@ -1119,10 +1131,7 @@ class _TransferBalancePopupState extends State<TransferBalancePopup> {
             child: Padding(
               padding: const EdgeInsetsDirectional.only(bottom: 2),
               child: TextFont(
-                text: (wallet?.name ?? "select-account".tr()) +
-                    (wallet != null
-                        ? "\n" + (wallet.currency ?? "").toUpperCase()
-                        : ""),
+                text: _walletChipLabel(allWallets, wallet),
                 fontSize: 17,
                 textAlign: TextAlign.center,
                 maxLines: 3,
@@ -1208,14 +1217,44 @@ class _TransferBalancePopupState extends State<TransferBalancePopup> {
       if (!planResult.isSuccess) {
         final bool isRateError =
             planResult.error == TransferBalancePlanError.missingExchangeRate;
+        String? pairTitle;
+        if (isRateError) {
+          final inputCode = normalizeTransferCurrency(
+                  inputWallet?.currency ?? walletFromResolved.currency) ??
+              '';
+          final fromCode =
+              normalizeTransferCurrency(walletFromResolved.currency) ?? '';
+          final toCode =
+              normalizeTransferCurrency(walletToResolved.currency) ?? '';
+          var missingFrom = inputCode;
+          var missingTo = toCode;
+          if (transferCurrencyRatio(inputCode, toCode, appStateSettings) !=
+                  null &&
+              transferCurrencyRatio(inputCode, fromCode, appStateSettings) ==
+                  null) {
+            missingTo = fromCode;
+          }
+          pairTitle = 'fx-no-rate-pair'.tr(namedArgs: {
+            'from': missingFrom.toUpperCase(),
+            'to': missingTo.toUpperCase(),
+          });
+        }
         openSnackbar(
           SnackbarMessage(
             icon: appStateSettings["outlinedIcons"]
                 ? Icons.warning_outlined
                 : Icons.warning_rounded,
-            title: (isRateError ? "fx-no-rate" : "an-error-occured").tr(),
+            title: isRateError ? pairTitle! : "an-error-occured".tr(),
             description: isRateError
-                ? "select-an-entry-to-set-custom-exchange-rate".tr()
+                ? '${'select-an-entry-to-set-custom-exchange-rate'.tr()} ${'fx-open-exchange-rates'.tr()}'
+                : null,
+            onTap: isRateError
+                ? () async {
+                    checkIfExchangeRateChangeBefore();
+                    await pushRoute(context, ExchangeRates());
+                    checkIfExchangeRateChangeAfter();
+                    if (mounted) setState(() {});
+                  }
                 : null,
           ),
         );
@@ -1302,7 +1341,7 @@ class _TransferBalancePopupState extends State<TransferBalancePopup> {
             selectedTitle = text;
           },
           initialValue: selectedTitle,
-          labelText: "transfer-balance".tr(),
+          labelText: "transfer-title-placeholder".tr(),
           padding: EdgeInsetsDirectional.zero,
         ),
         SizedBox(height: 13),
@@ -1421,6 +1460,9 @@ class _TransferBalancePopupState extends State<TransferBalancePopup> {
           ),
           SelectAmount(
             amountTappableBuilder: (onLongPress, amountConverted) {
+              final AllWallets allWallets = Provider.of<AllWallets>(context);
+              final bool canChangeCurrency =
+                  !allWallets.allContainSameCurrency();
               return Padding(
                 padding: const EdgeInsetsDirectional.only(bottom: 3, top: 6),
                 child: Center(
@@ -1428,10 +1470,8 @@ class _TransferBalancePopupState extends State<TransferBalancePopup> {
                     onLongPress: onLongPress,
                     color: Colors.transparent,
                     borderRadius: 15,
-                    onTap: Provider.of<AllWallets>(context)
-                            .allContainSameCurrency()
-                        ? null
-                        : () async {
+                    onTap: canChangeCurrency
+                        ? () async {
                             // Always ensure that the current widget.wallet appears in the list!
 
                             Set<String> uniqueCurrencies = {
@@ -1441,9 +1481,7 @@ class _TransferBalancePopupState extends State<TransferBalancePopup> {
                                 [];
 
                             for (TransactionWallet wallet
-                                in Provider.of<AllWallets>(context,
-                                        listen: false)
-                                    .list) {
+                                in allWallets.list) {
                               if (!uniqueCurrencies
                                   .add(wallet.currency ?? "")) {
                                 duplicateCurrencyWallets.add(wallet);
@@ -1468,29 +1506,61 @@ class _TransferBalancePopupState extends State<TransferBalancePopup> {
                               setState(() {
                                 walletForCurrency = result;
                               });
-                          },
+                          }
+                        : null,
                     child: Padding(
                       padding: const EdgeInsetsDirectional.symmetric(
                           vertical: 7, horizontal: 11),
-                      child: AnimatedSizeSwitcher(
-                        clipBehavior: Clip.none,
-                        child: TextFont(
-                          key: ValueKey(enteredAmount.toString() +
-                              (_inputWallet?.currency ?? "")),
-                          autoSizeText: true,
-                          maxLines: 1,
-                          minFontSize: 16,
-                          text: convertToMoney(
-                            Provider.of<AllWallets>(context),
-                            enteredAmount
-                                .abs(), //We flip the arrow instead of showing negative
-                            addCurrencyName: true,
-                            currencyKey: _inputWallet?.currency ?? null,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          AnimatedSizeSwitcher(
+                            clipBehavior: Clip.none,
+                            child: TextFont(
+                              key: ValueKey(enteredAmount.toString() +
+                                  (_inputWallet?.currency ?? "")),
+                              autoSizeText: true,
+                              maxLines: 1,
+                              minFontSize: 16,
+                              text: convertToMoney(
+                                allWallets,
+                                enteredAmount
+                                    .abs(), //We flip the arrow instead of showing negative
+                                addCurrencyName: true,
+                                currencyKey: _inputWallet?.currency ?? null,
+                              ),
+                              textAlign: TextAlign.center,
+                              fontSize: 30,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
-                          textAlign: TextAlign.center,
-                          fontSize: 30,
-                          fontWeight: FontWeight.bold,
-                        ),
+                          if (canChangeCurrency)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  TextFont(
+                                    text: 'transfer-currency-hint'.tr(),
+                                    fontSize: 11,
+                                    textColor: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant
+                                        .withOpacity(0.8),
+                                  ),
+                                  const SizedBox(width: 2),
+                                  Icon(
+                                    Icons.expand_more,
+                                    size: 15,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant
+                                        .withOpacity(0.8),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
                       ),
                     ),
                   ),

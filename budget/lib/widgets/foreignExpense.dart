@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:budget/struct/currencyFunctions.dart';
 import 'package:budget/struct/foreignExpense.dart';
+import 'package:budget/struct/moneyFormat.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -25,6 +26,7 @@ const Key _previewKey = Key('fx-preview');
 const Key _detailExpandedKey = Key('fx-detail-expanded');
 const Key _currencyPickerKey = Key('fx-currency-picker');
 const Key _currencySearchKey = Key('fx-currency-search');
+const Key _cardEnterBankKey = Key('fx-card-enter-bank');
 
 Future<void>? _currencyLoadFuture;
 
@@ -50,16 +52,6 @@ String _normalizeCurrency(String currency) {
 String _localeCode(BuildContext context) =>
     Localizations.localeOf(context).toLanguageTag();
 
-String _currencySymbol(String currency) {
-  final key = _normalizeCurrency(currency);
-  final info = currenciesJSON[key];
-  final symbol = info is Map ? info['Symbol']?.toString().trim() : null;
-  if (symbol != null && symbol.isNotEmpty) return symbol;
-  final code = info is Map ? info['Code']?.toString().trim() : null;
-  if (code != null && code.isNotEmpty) return code;
-  return currency.trim().toUpperCase();
-}
-
 String _currencyName(String currency) {
   final info = currenciesJSON[_normalizeCurrency(currency)];
   if (info is! Map) return '';
@@ -68,45 +60,18 @@ String _currencyName(String currency) {
   return info['CountryName']?.toString().trim() ?? '';
 }
 
-String _formatMoney(
-  BuildContext context,
-  double amount,
-  String currency,
-  int decimals,
-) {
-  final digits = decimals.clamp(0, 20);
-  final formatter = NumberFormat.currency(
-    locale: _localeCode(context),
-    symbol: _currencySymbol(currency),
-    decimalDigits: digits,
-  );
-  return formatter.format(amount);
-}
-
 String _formatMoneyWithCode(
   BuildContext context,
   double amount,
   String currency,
   int decimals,
 ) {
-  final formatted = _formatMoney(context, amount, currency, decimals);
-  final code = currency.trim().toUpperCase();
-  final symbol = _currencySymbol(currency);
-  if (symbol.toUpperCase() == code) return formatted;
-  if (currenciesJSON.isNotEmpty) {
-    var matches = 0;
-    for (final entry in currenciesJSON.entries) {
-      if (entry.key.toLowerCase() == 'trl') continue;
-      final info = entry.value;
-      if (info is Map && (info['Symbol']?.toString().trim() ?? '') == symbol) {
-        matches++;
-        if (matches > 1) break;
-      }
-    }
-    if (matches <= 1) return formatted;
-  }
-  if (formatted.toUpperCase().contains(code)) return formatted;
-  return '$formatted $code';
+  return convertForeignAmountToMoney(
+    amount,
+    currencyKey: currency,
+    decimals: decimals,
+    localeOverride: _localeCode(context),
+  );
 }
 
 String _formatNumber(
@@ -121,9 +86,13 @@ String _formatNumber(
   return formatter.format(value);
 }
 
-String _formatDate(DateTime date) => '${date.year.toString().padLeft(4, '0')}-'
-    '${date.month.toString().padLeft(2, '0')}-'
-    '${date.day.toString().padLeft(2, '0')}';
+String _formatDate(BuildContext context, DateTime date) =>
+    DateFormat.yMMMd(_localeCode(context)).format(date);
+
+String _formatStoredDate(BuildContext context, String date) {
+  final parsed = DateTime.tryParse(date);
+  return parsed == null ? date : _formatDate(context, parsed);
+}
 
 String? _expenseRateDate(ForeignExpense expense) {
   final date = expense.rateDate?.trim();
@@ -453,7 +422,7 @@ class _ForeignExpenseCard extends StatelessWidget {
       context,
       expense.foreignAmount,
       expense.foreignCurrency,
-      decimals,
+      foreignAmountDisplayDecimals(expense.foreignAmount, decimals),
     );
     final currencyName = _currencyName(expense.foreignCurrency);
     final walletLabel = expense.confirmed
@@ -562,6 +531,30 @@ class _ForeignExpenseCard extends StatelessWidget {
                         _LabelValue(label: walletLabel, value: walletText),
                       ],
                     ),
+                    if (!expense.confirmed) ...[
+                      const SizedBox(height: 8),
+                      Tooltip(
+                        message: 'fx-enter-bank'.tr(),
+                        excludeFromSemantics: true,
+                        child: Semantics(
+                          button: true,
+                          label: 'fx-enter-bank'.tr(),
+                          child: TextButton.icon(
+                            key: _cardEnterBankKey,
+                            onPressed: onTap,
+                            icon: const Icon(Icons.edit_outlined, size: 18),
+                            label: Text('fx-enter-bank'.tr()),
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 4),
+                              minimumSize: const Size(0, 36),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              visualDensity: VisualDensity.compact,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                     if (rate != null) ...[
                       const SizedBox(height: 6),
                       _LabelValue(
@@ -580,21 +573,22 @@ class _ForeignExpenseCard extends StatelessWidget {
                     if (rateDate != null)
                       _LabelValue(
                         label: 'fx-reference-date'.tr(),
-                        value: rateDate,
+                        value: _formatStoredDate(context, rateDate),
                       )
                     else
                       _LabelValue(
                         label: 'fx-captured'.tr(),
-                        value: _formatDate(expense.capturedAt),
+                        value: _formatDate(context, expense.capturedAt),
                       ),
-                    if (expense.confirmed) ...[
+                    if (expense.confirmed && !expanded) ...[
                       const SizedBox(height: 8),
                       _MarketDifferenceView(
                         expense: expense,
                         walletCurrency: wallet,
                         decimals: decimals,
                       ),
-                    ] else if (expense.quoteAmount == null) ...[
+                    ] else if (!expense.confirmed &&
+                        expense.quoteAmount == null) ...[
                       const SizedBox(height: 6),
                       Text(
                         'fx-no-estimate'.tr(),
@@ -650,7 +644,7 @@ class _ExpandedDetail extends StatelessWidget {
             context,
             expense.foreignAmount,
             expense.foreignCurrency,
-            decimals,
+            foreignAmountDisplayDecimals(expense.foreignAmount, decimals),
           ),
         ),
         if (expense.quoteAmount != null)
@@ -696,16 +690,16 @@ class _ExpandedDetail extends StatelessWidget {
         if (_expenseRateDate(expense) != null)
           _DetailRow(
             label: 'fx-reference-date'.tr(),
-            value: _expenseRateDate(expense)!,
+            value: _formatStoredDate(context, _expenseRateDate(expense)!),
           ),
         _DetailRow(
           label: 'fx-captured'.tr(),
-          value: _formatDate(expense.capturedAt),
+          value: _formatDate(context, expense.capturedAt),
         ),
         if (expense.confirmedAt != null)
           _DetailRow(
             label: 'fx-confirmed-on'.tr(),
-            value: _formatDate(expense.confirmedAt!),
+            value: _formatDate(context, expense.confirmedAt!),
           ),
         if (expense.confirmed)
           _DetailRow(
@@ -1181,10 +1175,19 @@ class _ForeignExpenseEditorState extends State<_ForeignExpenseEditor> {
         foreignAllowed &&
         _foreignCurrency != initial.foreignCurrency;
 
-    final needsBankAmount = foreignAllowed &&
-        original != null &&
-        !rateAvailable &&
-        bankText.isEmpty;
+    final marketRateUnavailable =
+        foreignAllowed && original != null && !rateAvailable;
+    final needsBankAmount = marketRateUnavailable && bankText.isEmpty;
+    final bankLooksConfirmed =
+        bankText.isNotEmpty && bank != null && !bankPrecisionInvalid;
+    final bankLabel = marketRateUnavailable
+        ? 'fx-bank-amount-required'.tr()
+        : 'fx-bank-amount'.tr();
+    final String? bankHelper = bankLooksConfirmed
+        ? 'fx-bank-amount-confirmed-helper'.tr()
+        : marketRateUnavailable
+            ? null
+            : 'fx-bank-amount-helper'.tr();
     final canApply = preview != null &&
         !originalInvalid &&
         !bankInvalid &&
@@ -1298,14 +1301,10 @@ class _ForeignExpenseEditorState extends State<_ForeignExpenseEditor> {
                           ?.copyWith(color: scheme.onSurface),
                       onChanged: (_) => setState(() {}),
                       decoration: InputDecoration(
-                        labelText: 'fx-bank-amount'.tr(),
+                        labelText: bankLabel,
                         hintText: '0${_decimalSeparator(context)}00',
                         suffixText: widget.walletCurrency.toUpperCase(),
-                        helperText: bankText.isNotEmpty &&
-                                bank != null &&
-                                !bankPrecisionInvalid
-                            ? 'fx-bank-amount-confirmed-helper'.tr()
-                            : 'fx-bank-amount-helper'.tr(),
+                        helperText: bankHelper,
                         helperMaxLines: 2,
                         errorText: bankInvalid
                             ? (bankPrecisionInvalid
@@ -1531,7 +1530,7 @@ class _CurrencySelector extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      'currency'.tr(),
+                      'fx-currency-label'.tr(),
                       style: textTheme.bodySmall?.copyWith(
                         color: scheme.onSurfaceVariant,
                       ),
@@ -1670,12 +1669,12 @@ class _EditorPreview extends StatelessWidget {
           if (rateDate != null)
             _LabelValue(
               label: 'fx-reference-date'.tr(),
-              value: rateDate,
+              value: _formatStoredDate(context, rateDate),
             )
           else
             _LabelValue(
               label: 'fx-captured'.tr(),
-              value: _formatDate(expense.capturedAt),
+              value: _formatDate(context, expense.capturedAt),
             ),
         ],
       ),

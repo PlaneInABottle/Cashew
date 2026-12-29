@@ -10,8 +10,11 @@ import 'package:system_theme/system_theme.dart';
 //getColor(context, "lightDarkAccent")
 
 Color getColor(BuildContext context, String colorName) {
-  return Theme.of(context).extension<AppColors>()?.colors[colorName] ??
-      Colors.red;
+  final color = Theme.of(context).extension<AppColors>()?.colors[colorName];
+  if (color != null) return color;
+  // Fall back to a readable on-surface color instead of debug red so a
+  // missing semantic token never breaks contrast on tinted surfaces.
+  return Theme.of(context).colorScheme.onSurface;
 }
 
 AppColors getAppColors(
@@ -49,10 +52,8 @@ AppColors getAppColors(
             "white": Colors.white,
             "black": Colors.black,
             "textLight": appStateSettings["increaseTextContrast"]
-                ? Colors.black.withOpacity(0.7)
-                : appStateSettings["materialYou"]
-                    ? Colors.black.withOpacity(0.4)
-                    : Color(0xFF888888),
+                ? Colors.black.withOpacity(0.78)
+                : Colors.black.withOpacity(0.62),
             "lightDarkAccent": appStateSettings["materialYou"]
                 ? lightenPastel(accentColor, amount: 0.6)
                 : Color(0xFFF7F7F7),
@@ -85,10 +86,8 @@ AppColors getAppColors(
             "white": Colors.black,
             "black": Colors.white,
             "textLight": appStateSettings["increaseTextContrast"]
-                ? Colors.white.withOpacity(0.65)
-                : appStateSettings["materialYou"]
-                    ? Colors.white.withOpacity(0.25)
-                    : Color(0xFF494949),
+                ? Colors.white.withOpacity(0.85)
+                : Colors.white.withOpacity(0.72),
             "lightDarkAccent": appStateSettings["materialYou"]
                 ? darkenPastel(accentColor, amount: 0.83)
                 : Color(0xFF161616),

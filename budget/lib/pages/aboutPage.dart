@@ -758,7 +758,9 @@ void deleteAllDataFlow(BuildContext context, {bool? localOnlyAndroidOverride}) {
   openPopup(
     context,
     title: "erase-everything".tr(),
-    description: "erase-everything-description".tr(),
+    description: allowCloudErase
+        ? "erase-everything-description".tr()
+        : "erase-everything-local-description".tr(),
     icon: appStateSettings["outlinedIcons"]
         ? Icons.warning_outlined
         : Icons.warning_rounded,

@@ -12,6 +12,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'file_asset_loader.dart';
 
+String localizedDate(String locale, DateTime date) =>
+    DateFormat.yMMMd(locale).format(date);
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -143,6 +146,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('fx-editor')), findsOneWidget);
     expect(find.text('Döviz harcaması'), findsOneWidget);
+    expect(find.text('Döviz birimi'), findsOneWidget);
+    expect(find.text('Para birimi seç'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('fx-close')));
     await tester.pumpAndSettle();
@@ -227,7 +232,15 @@ void main() {
     expect(find.textContaining('25,00'), findsWidgets);
     expect(find.text('Tahmin'), findsOneWidget);
     expect(find.textContaining('1 EUR = 2,00 TRY'), findsOneWidget);
-    expect(find.textContaining('2026-12-20'), findsWidgets);
+    expect(
+      find.textContaining(localizedDate('tr', DateTime(2026, 12, 20))),
+      findsWidgets,
+    );
+    expect(find.text('Banka tutarı (isteğe bağlı)'), findsOneWidget);
+    expect(
+      find.text('Piyasa tahminini kullanmak için boş bırakın.'),
+      findsOneWidget,
+    );
 
     final apply = find.byKey(const Key('fx-apply'));
     expect(tester.widget<FilledButton>(apply).onPressed, isNotNull);
@@ -266,6 +279,10 @@ void main() {
     // rate 2 -> 2469.12 TRY
     expect(find.textContaining('2,469.12'), findsWidgets);
 
+    expect(
+      find.textContaining('Confirm estimate as bank amount'),
+      findsOneWidget,
+    );
     await tester.tap(find.byKey(const Key('fx-use-estimate')));
     await tester.pump();
     final bankField = tester.widget<TextField>(
@@ -322,8 +339,14 @@ void main() {
     expect(find.byKey(const Key('fx-preview')), findsOneWidget);
     expect(find.textContaining('200.00'), findsWidgets);
     expect(find.textContaining('1 EUR = 2.00 TRY'), findsWidgets);
-    expect(find.textContaining('2026-12-20'), findsWidgets);
-    expect(find.textContaining('2026-12-28'), findsNothing);
+    expect(
+      find.textContaining(localizedDate('en', DateTime(2026, 12, 20))),
+      findsWidgets,
+    );
+    expect(
+      find.textContaining(localizedDate('en', DateTime(2026, 12, 28))),
+      findsNothing,
+    );
 
     await tester.tap(find.byKey(const Key('fx-apply')));
     await tester.pumpAndSettle();
@@ -493,6 +516,12 @@ void main() {
       find.textContaining('Enter the bank amount to continue.'),
       findsOneWidget,
     );
+    expect(find.text('Bank amount (required)'), findsOneWidget);
+    expect(find.text('Bank amount (optional)'), findsNothing);
+    expect(
+      find.text('Leave empty to use the market estimate.'),
+      findsNothing,
+    );
     final apply = find.byKey(const Key('fx-apply'));
     expect(tester.widget<FilledButton>(apply).onPressed, isNull);
 
@@ -544,7 +573,10 @@ void main() {
     // Compact detail contains all required summary values.
     expect(find.textContaining('100.00'), findsWidgets);
     expect(find.textContaining('205.00'), findsWidgets);
-    expect(find.textContaining('2026-12-19'), findsWidgets);
+    expect(
+      find.textContaining(localizedDate('en', DateTime(2026, 12, 19))),
+      findsWidgets,
+    );
     expect(find.textContaining('1 EUR = 2.05 TRY'), findsWidgets);
     expect(find.text('+₺5.00'), findsOneWidget);
     expect(find.text('(+2.50%)'), findsOneWidget);
@@ -567,6 +599,9 @@ void main() {
     expect(find.text('Reference date'), findsOneWidget);
     expect(find.text('Recorded'), findsOneWidget);
     expect(find.text('Confirmed on'), findsOneWidget);
+    // The market difference is shown once even when details are expanded.
+    expect(find.text('Extra paid'), findsOneWidget);
+    expect(find.text('+₺5.00'), findsOneWidget);
 
     // Savings use green and explicit text, not color alone; dark theme works.
     appStateSettings['cachedCurrencyExchange'] = {'usd': 1, 'eur': 2, 'try': 4};
@@ -611,8 +646,12 @@ void main() {
     final changes = <ForeignExpense?>[];
     await pumpSection(tester, expense: saved, onChanged: changes.add);
 
-    await tester.tap(find.byKey(const Key('fx-section-card')));
+    expect(find.byKey(const Key('fx-card-enter-bank')), findsOneWidget);
+    expect(find.byTooltip('Enter bank amount'), findsOneWidget);
+    expect(find.bySemanticsLabel('Enter bank amount'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('fx-card-enter-bank')));
     await tester.pumpAndSettle();
+    expect(find.byKey(const Key('fx-editor')), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(changes, isEmpty);
@@ -761,6 +800,59 @@ void main() {
     expect(find.textContaining('USD'), findsWidgets);
   });
 
+  testWidgets('foreign amounts preserve 3 decimals and custom formatting',
+      (tester) async {
+    appStateSettings.addAll({
+      'customNumberFormat': true,
+      'numberFormatDelimiter': '.',
+      'numberFormatDecimal': ',',
+      'numberFormatCurrencyFirst': true,
+    });
+    final saved = ForeignExpense(
+      foreignCurrency: 'kwd',
+      walletCurrency: 'try',
+      foreignAmount: 1234.567,
+      walletAmount: 50000,
+      quoteAmount: 50000,
+      rate: 40.5,
+      capturedAt: DateTime(2026, 12, 19, 10),
+      rateDate: '2026-12-19',
+      confirmedAt: DateTime(2026, 12, 20, 9),
+    );
+    await pumpSection(tester, expense: saved, onChanged: (_) {});
+
+    expect(find.textContaining('1.234,567'), findsWidgets);
+    expect(find.textContaining('50.000,00'), findsWidgets);
+    expect(
+      find.textContaining(localizedDate('en', DateTime(2026, 12, 19))),
+      findsWidgets,
+    );
+    expect(find.textContaining('2026-12-19'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('fx-section-card')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('1.234,567'), findsWidgets);
+  });
+
+  testWidgets('foreign amounts follow compact number setting', (tester) async {
+    appStateSettings['shortNumberFormat'] = 'compact';
+    final saved = ForeignExpense(
+      foreignCurrency: 'kwd',
+      walletCurrency: 'try',
+      foreignAmount: 1234567.89,
+      walletAmount: 50000000,
+      quoteAmount: 50000000,
+      rate: 40.5,
+      capturedAt: DateTime(2026, 12, 19, 10),
+      rateDate: '2026-12-19',
+      confirmedAt: DateTime(2026, 12, 20, 9),
+    );
+    await pumpSection(tester, expense: saved, onChanged: (_) {});
+
+    expect(find.textContaining('1.23M'), findsWidgets);
+    expect(find.textContaining('50M'), findsWidgets);
+  });
+
   testWidgets('small width layout scrolls without overflow', (tester) async {
     final saved = ForeignExpense(
       foreignCurrency: 'eur',
@@ -811,10 +903,21 @@ void main() {
       tr['fx-incompatible'],
       'Önce döviz bilgilerini kaldır veya önceki hesaba ve normal harcamaya dön.',
     );
+    expect(en['fx-use-estimate'], 'Confirm estimate as bank amount');
+    expect(tr['fx-use-estimate'], 'Tahmini banka tutarı olarak onayla');
+    expect(tr['fx-currency-label'], 'Döviz birimi');
+    expect(en['fx-bank-amount-required'], 'Bank amount (required)');
+    expect(tr['fx-bank-amount-required'], 'Banka tutarı (zorunlu)');
     for (final key in [
       'fx-title',
       'fx-original-amount',
       'fx-bank-amount',
+      'fx-bank-amount-required',
+      'fx-enter-bank',
+      'fx-currency-label',
+      'fx-wallet-currency-incompatible',
+      'fx-wallet-merge-incompatible',
+      'fx-bulk-move-incompatible',
       'fx-estimated-wallet',
       'fx-confirmed-wallet',
       'fx-market-rate',
@@ -827,6 +930,11 @@ void main() {
       'fx-bank-precision',
       'fx-expand',
       'fx-collapse',
+      'erase-everything-local-description',
+      'transfer-currency-hint',
+      'transfer-title-placeholder',
+      'fx-no-rate-pair',
+      'fx-open-exchange-rates',
     ]) {
       expect(en[key], isNotEmpty, reason: 'en missing $key');
       expect(tr[key], isNotEmpty, reason: 'tr missing $key');

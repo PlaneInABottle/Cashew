@@ -637,7 +637,8 @@ class SelectedTransactionsAppBarMenu extends StatelessWidget {
                                 );
                                 if (!moved) {
                                   openSnackbar(SnackbarMessage(
-                                      title: 'fx-incompatible'.tr()));
+                                      title: 'fx-bulk-move-incompatible'
+                                          .tr()));
                                   return;
                                 }
                                 openSnackbar(

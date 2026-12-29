@@ -435,7 +435,7 @@ class DaySpending extends StatelessWidget {
                   budgetRange.end.difference(DateTime.now().justDay()).inDays +
                       1;
               return TextFont(
-                textColor: getColor(context, "black").withAlpha(80),
+                textColor: getColor(context, "textLight"),
                 text: isOutOfRange
                     ? ""
                     : getAmountPerDayString(
@@ -510,6 +510,18 @@ String getAmountPerDayString(
       remainingDaysString;
 }
 
+// The Plasma renderer blends light particles over this base color. In
+// light mode the original translucent white wash keeps headers pastel; in
+// dark mode a white wash washed saturated budget colors out behind white
+// header text, so darken the budget color enough to keep white text at or
+// above a 4.5:1 contrast ratio on any budget color.
+Color getBudgetHeaderBackgroundColor(BuildContext context, Color color) {
+  if (Theme.of(context).brightness == Brightness.light) {
+    return Colors.white.withAlpha(200);
+  }
+  return dynamicPastel(context, color.withOpacity(1), amountDark: 0.56);
+}
+
 class AnimatedGooBackground extends StatelessWidget {
   const AnimatedGooBackground({
     Key? key,
@@ -539,7 +551,7 @@ class AnimatedGooBackground extends StatelessWidget {
       transform: Matrix4.skewX(0.001),
       child: Container(
         decoration: BoxDecoration(
-          color: Colors.white.withAlpha(200),
+          color: getBudgetHeaderBackgroundColor(context, color),
         ),
         child: PlasmaRenderer(
           key: ValueKey(key),

@@ -64,6 +64,32 @@ Color getPopupBackgroundColor(BuildContext context) {
       : getColor(context, "lightDarkAccent");
 }
 
+const double kBottomSheetDragHandleHeight = 22;
+
+class BottomSheetDragHandle extends StatelessWidget {
+  const BottomSheetDragHandle({super.key, required this.color});
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: kBottomSheetDragHandleHeight,
+      child: Center(
+        child: Container(
+          key: const Key('bottom-sheet-drag-handle'),
+          width: 36,
+          height: 4,
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(4),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 SheetController? bottomSheetControllerGlobalCustomAssigned;
 
 late SheetController bottomSheetControllerGlobal;
@@ -140,27 +166,21 @@ Future openBottomSheet(
         avoidStatusBar: true,
         extendBody: true,
         // Add a header builder so that we get proper extension when full screen sliding sheets
-        // extend properly past that notification bar
+        // extend properly past that notification bar. The shared drag handle also
+        // gives every sliding sheet a consistent grab area (drag-to-dismiss is
+        // delegated by the sheet package).
         headerBuilder: (context, state) {
-          return SizedBox(height: 0);
+          final handleTheme = Theme.of(themeContext ?? context);
+          final handleColor =
+              handleTheme.colorScheme.onSurfaceVariant.withOpacity(
+            handleTheme.brightness == Brightness.dark ? 0.38 : 0.32,
+          );
+          return Container(
+            width: double.infinity,
+            color: bottomPaddingColor,
+            child: BottomSheetDragHandle(color: handleColor),
+          );
         },
-        // headerBuilder: (context, _) {
-        //   if (handle) {
-        //     return Padding(
-        //       padding: const EdgeInsetsDirectional.only(bottom: 5.0),
-        //       child: Container(
-        //         width: 40,
-        //         height: 5,
-        //         decoration: BoxDecoration(
-        //           shape: BoxShape.circle,
-        //           color: Colors.red,
-        //         ),
-        //       ),
-        //     );
-        //   } else {
-        //     return SizedBox();
-        //   }
-        // },
         snapSpec: SnapSpec(
           snap: snap,
           // Max snapping when on-screen keyboard because the keyboard takes up screen space!
@@ -181,7 +201,12 @@ Future openBottomSheet(
                     data: Theme.of(themeContext ?? context),
                     child: Container(
                       color: bottomPaddingColor,
-                      child: customBuilder(context, controller, state),
+                      child: Padding(
+                        padding: const EdgeInsetsDirectional.only(
+                          top: kBottomSheetDragHandleHeight,
+                        ),
+                        child: customBuilder(context, controller, state),
+                      ),
                     ),
                   ),
                 );
@@ -213,6 +238,9 @@ Future openBottomSheet(
                   child: Theme(
                     data: Theme.of(themeContext ?? context),
                     child: SingleChildScrollView(
+                      padding: const EdgeInsetsDirectional.only(
+                        top: kBottomSheetDragHandleHeight,
+                      ),
                       child: child,
                     ),
                   ),

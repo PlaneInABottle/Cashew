@@ -378,7 +378,8 @@ class AmountAccount extends StatelessWidget {
                 finalNumber: finalTotal,
                 currencyKey: walletWithDetails.wallet.currency,
                 decimals: walletWithDetails.wallet.decimals,
-                addCurrencyName:
+                addCurrencyName: appStateSettings["showCurrencyLabel"] ==
+                        true &&
                     Provider.of<AllWallets>(context).allContainSameCurrency() ==
                         false,
               ),

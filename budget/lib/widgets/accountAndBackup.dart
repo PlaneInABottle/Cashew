@@ -14,6 +14,7 @@ import 'package:budget/struct/syncClient.dart';
 import 'package:budget/widgets/animatedExpanded.dart';
 import 'package:budget/widgets/button.dart';
 import 'package:budget/widgets/exportCSV.dart';
+import 'package:budget/widgets/exportDB.dart';
 import 'package:budget/widgets/globalSnackbar.dart';
 import 'package:budget/widgets/importDB.dart';
 import 'package:budget/widgets/moreIcons.dart';
@@ -1542,8 +1543,82 @@ Future<bool> saveDriveFileToDevice({
   );
 }
 
-bool openBackupReminderPopupCheck(BuildContext context) {
-  if (localOnlyAndroid) return false;
+class LocalBackupInfo extends StatelessWidget {
+  const LocalBackupInfo({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsetsDirectional.symmetric(
+          horizontal: 12, vertical: 6),
+      child: Container(
+        key: const Key('local-backup-info'),
+        padding: const EdgeInsetsDirectional.symmetric(
+            horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: scheme.secondaryContainer,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              appStateSettings["outlinedIcons"] == true
+                  ? Icons.info_outlined
+                  : Icons.info_rounded,
+              size: 20,
+              color: scheme.onSecondaryContainer,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: TextFont(
+                text: 'local-backup-info'.tr(),
+                fontSize: 14,
+                maxLines: 4,
+                textAlign: TextAlign.start,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+bool openBackupReminderPopupCheck(BuildContext context,
+    {bool? localOnlyAndroidOverride}) {
+  final bool isLocalOnly = localOnlyAndroidOverride ?? localOnlyAndroid;
+  if (isLocalOnly) {
+    if (((appStateSettings["numLogins"] + 1) % 7 == 0) &&
+        appStateSettings["canShowBackupReminderPopup"] == true) {
+      openPopup(
+        context,
+        icon: appStateSettings["outlinedIcons"] == true
+            ? Icons.backup_outlined
+            : Icons.backup_rounded,
+        title: "backup-your-data-reminder".tr(),
+        description: "local-backup-info".tr(),
+        onSubmitLabel: "export-data-file".tr(),
+        onSubmit: () async {
+          popRoute(context);
+          await exportDB(boxContext: context);
+        },
+        onCancelLabel: "never".tr().capitalizeFirst,
+        onCancel: () async {
+          popRoute(context);
+          await updateSettings("canShowBackupReminderPopup", false,
+              updateGlobalState: false);
+        },
+        onExtraLabel: "later".tr().capitalizeFirst,
+        onExtra: () {
+          popRoute(context);
+        },
+      );
+      return true;
+    }
+    return false;
+  }
   if ((appStateSettings["currentUserEmail"] == null ||
           appStateSettings["currentUserEmail"] == "") &&
       ((appStateSettings["numLogins"] + 1) % 7 == 0) &&

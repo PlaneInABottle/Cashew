@@ -154,6 +154,30 @@ void main() {
     await pumpDb(tester);
   }
 
+  testWidgets('legacy TRL wallet chip normalizes to TRY', (tester) async {
+    await tester.runAsync(() async {
+      await database
+          .into(database.wallets)
+          .insert(_wallet('wallet-trl', 'TRL', 'trl', 2));
+      final wallets = await database.select(database.wallets).get();
+      allWallets = AllWallets(
+        list: wallets,
+        indexedByPk: {for (final wallet in wallets) wallet.walletPk: wallet},
+      );
+    });
+    await openPopup(
+      tester,
+      TransferBalancePopup(
+        wallet: allWallets.indexedByPk['wallet-trl']!,
+        allowEditWallet: false,
+        initialAmount: 100,
+      ),
+    );
+    expect(find.text('TRY'), findsOneWidget);
+    expect(find.textContaining('TRL'), findsNothing);
+    await disposeTree(tester);
+  });
+
   testWidgets('source wallet determines the prefilled amount currency',
       (tester) async {
     final cashWallet = allWallets.indexedByPk['wallet-cash']!;
@@ -167,6 +191,22 @@ void main() {
     );
     expect(find.byKey(const ValueKey('100.0eur')), findsOneWidget);
     expect(find.byKey(const ValueKey('100.0usd')), findsNothing);
+    await disposeTree(tester);
+  });
+
+  testWidgets('title placeholder is distinct from the sheet title',
+      (tester) async {
+    await openPopup(
+      tester,
+      TransferBalancePopup(
+        wallet: bankWallet,
+        allowEditWallet: false,
+        showAllEditDetails: true,
+        initialAmount: 100,
+      ),
+    );
+    expect(find.text('Transfer Balance'), findsOneWidget);
+    expect(find.text('Title (optional)'), findsOneWidget);
     await disposeTree(tester);
   });
 
@@ -229,15 +269,18 @@ void main() {
     await tester.tap(find.text('Cash'));
     await pumpDb(tester);
 
+    expect(find.text('Change currency'), findsOneWidget);
+    expect(find.byIcon(Icons.expand_more), findsOneWidget);
     await tester.tap(find.text('Transfer Amount'));
     await pumpDb(tester);
-    expect(find.text('No market rate available for this currency pair.'),
+    expect(find.text('No market rate is available for USD → EUR.'),
         findsOneWidget);
     expect(
-      find.text(
+      find.textContaining(
           'Select an entry to set a custom exchange rate. Note: All exchange rate calculations use USD as a reference.'),
       findsOneWidget,
     );
+    expect(find.textContaining('Tap to open exchange rates.'), findsOneWidget);
     expect(
       await tester.runAsync(
         () => database.select(database.transactions).get(),

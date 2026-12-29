@@ -31,10 +31,12 @@ class OnBoardingPage extends StatelessWidget {
     Key? key,
     this.popNavigationWhenDone = false,
     this.showPreviewDemoButton = true,
+    this.localOnlyAndroidOverride,
   }) : super(key: key);
 
   final bool popNavigationWhenDone;
   final bool showPreviewDemoButton;
+  final bool? localOnlyAndroidOverride;
 
   @override
   Widget build(BuildContext context) {
@@ -42,7 +44,8 @@ class OnBoardingPage extends StatelessWidget {
         resizeToAvoidBottomInset: false,
         body: OnBoardingPageBody(
             popNavigationWhenDone: popNavigationWhenDone,
-            showPreviewDemoButton: showPreviewDemoButton));
+            showPreviewDemoButton: showPreviewDemoButton,
+            localOnlyAndroidOverride: localOnlyAndroidOverride));
   }
 }
 
@@ -51,9 +54,11 @@ class OnBoardingPageBody extends StatefulWidget {
     Key? key,
     this.popNavigationWhenDone = false,
     this.showPreviewDemoButton = true,
+    this.localOnlyAndroidOverride,
   }) : super(key: key);
   final bool popNavigationWhenDone;
   final bool showPreviewDemoButton;
+  final bool? localOnlyAndroidOverride;
 
   @override
   State<OnBoardingPageBody> createState() => OnBoardingPageBodyState();
@@ -188,7 +193,9 @@ class OnBoardingPageBodyState extends State<OnBoardingPageBody> {
   }
 
   int numPages = 3;
-  bool get showCloudLogin => !localOnlyAndroid && getPlatform() != PlatformOS.isIOS;
+  bool get showCloudLogin =>
+      !(widget.localOnlyAndroidOverride ?? localOnlyAndroid) &&
+      getPlatform() != PlatformOS.isIOS;
   @override
   Widget build(BuildContext context) {
     _focusAttachment.reparent();
@@ -437,6 +444,18 @@ class OnBoardingPageBodyState extends State<OnBoardingPageBody> {
               maxLines: 5,
             ),
           ),
+          if (!showCloudLogin) ...[
+            SizedBox(height: 12),
+            Padding(
+              padding: const EdgeInsetsDirectional.symmetric(horizontal: 25),
+              child: TextFont(
+                text: "local-backup-info".tr(),
+                textAlign: TextAlign.center,
+                fontSize: 16,
+                maxLines: 5,
+              ),
+            ),
+          ],
           SizedBox(height: 25),
           !showCloudLogin
               ? IntrinsicWidth(

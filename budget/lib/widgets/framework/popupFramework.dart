@@ -187,6 +187,7 @@ class PopupFramework extends StatelessWidget {
                 ),
               if (getIsFullScreen(context) || showCloseButton)
                 IconButton(
+                  tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
                   iconSize: 25,
                   padding: EdgeInsetsDirectional.all(
                       getPlatform() == PlatformOS.isIOS ? 15 : 20),

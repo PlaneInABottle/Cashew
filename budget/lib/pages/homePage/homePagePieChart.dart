@@ -9,6 +9,7 @@ import 'package:budget/pages/walletDetailsPage.dart';
 import 'package:budget/struct/databaseGlobal.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:budget/struct/spendingSummaryHelper.dart';
+import 'package:budget/struct/pieChartSummaryStream.dart';
 import 'package:budget/widgets/animatedExpanded.dart';
 import 'package:budget/widgets/categoryEntry.dart';
 import 'package:budget/widgets/navigationFramework.dart';
@@ -41,6 +42,10 @@ class _HomePagePieChartState extends State<HomePagePieChart>
 
   late final _pageController = PageController(
       initialPage: appStateSettings["pieChartTotal"] != "incoming" ? 0 : 1);
+  final GlobalKey<_PieChartHomeAndCategorySummaryState> _outgoingSummaryKey =
+      GlobalKey();
+  final GlobalKey<_PieChartHomeAndCategorySummaryState> _incomingSummaryKey =
+      GlobalKey();
 
   @override
   void dispose() {
@@ -48,10 +53,13 @@ class _HomePagePieChartState extends State<HomePagePieChart>
     super.dispose();
   }
 
+  void _clearSummarySelections() {
+    _outgoingSummaryKey.currentState?.clearCategorySelection();
+    _incomingSummaryKey.currentState?.clearCategorySelection();
+  }
+
   @override
   Widget build(BuildContext context) {
-    TransactionCategory? selectedCategory;
-
     const double borderRadius = 15;
     return KeepAliveClientMixin(
       child: Padding(
@@ -67,11 +75,7 @@ class _HomePagePieChartState extends State<HomePagePieChart>
             child: Tappable(
               borderRadius: borderRadius,
               onLongPress: openPieChartSettings,
-              onTap: () {
-                setState(() {
-                  selectedCategory = null;
-                });
-              },
+              onTap: _clearSummarySelections,
               color: getColor(context, "lightDarkAccentHeavyLight"),
               child: LayoutBuilder(builder: (context, constraints) {
                 if (constraints.maxWidth < 320 * 2 + 50) {
@@ -96,11 +100,9 @@ class _HomePagePieChartState extends State<HomePagePieChart>
                           controller: _pageController,
                           children: [
                             PieChartHomeAndCategorySummary(
-                                isIncome: false,
-                                selectedCategory: selectedCategory),
+                                key: _outgoingSummaryKey, isIncome: false),
                             PieChartHomeAndCategorySummary(
-                                isIncome: true,
-                                selectedCategory: selectedCategory)
+                                key: _incomingSummaryKey, isIncome: true)
                           ],
                         ),
                         PositionedDirectional(
@@ -137,16 +139,16 @@ class _HomePagePieChartState extends State<HomePagePieChart>
                     children: [
                       Expanded(
                         child: PieChartHomeAndCategorySummary(
+                          key: _outgoingSummaryKey,
                           isIncome: false,
                           animatedSizeCategoryContainer: true,
-                          selectedCategory: selectedCategory,
                         ),
                       ),
                       Expanded(
                         child: PieChartHomeAndCategorySummary(
+                          key: _incomingSummaryKey,
                           isIncome: true,
                           animatedSizeCategoryContainer: true,
-                          selectedCategory: selectedCategory,
                         ),
                       )
                     ],
@@ -217,14 +219,24 @@ class PieChartHomeAndCategorySummary extends StatefulWidget {
 class _PieChartHomeAndCategorySummaryState
     extends State<PieChartHomeAndCategorySummary> {
   GlobalKey<PieChartDisplayState> pieChartDisplayStateKey = GlobalKey();
-  late TransactionCategory? selectedCategory = widget.selectedCategory;
+  TransactionCategory? selectedCategory;
   bool expandCategorySelection = false;
   bool showAllSubcategories = appStateSettings["showAllSubcategories"];
+  FinanceDatabase? _pinnedWalletsDatabase;
+  Stream<List<TransactionWallet>>? _pinnedWalletsStream;
+  PieChartSummaryStreamKey? _categoryStreamKey;
+  Stream<List<CategoryWithTotal>>? _categoryStream;
+
+  @override
+  void initState() {
+    super.initState();
+    selectedCategory = widget.selectedCategory;
+  }
 
   @override
   void didUpdateWidget(covariant oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.selectedCategory != selectedCategory) {
+    if (widget.selectedCategory != oldWidget.selectedCategory) {
       if (widget.selectedCategory == null) {
         clearCategorySelection();
       } else {
@@ -235,11 +247,62 @@ class _PieChartHomeAndCategorySummaryState
     }
   }
 
-  clearCategorySelection() {
+  void clearCategorySelection() {
     pieChartDisplayStateKey.currentState?.setTouchedIndex(-1);
+    if (selectedCategory == null && expandCategorySelection == false) return;
     setState(() {
+      selectedCategory = null;
       expandCategorySelection = false;
     });
+  }
+
+  void _selectCategory(TransactionCategory? category) {
+    if (category == null) {
+      clearCategorySelection();
+      return;
+    }
+    if (expandCategorySelection &&
+        selectedCategory?.categoryPk == category.categoryPk) {
+      return;
+    }
+    setState(() {
+      selectedCategory = category;
+      expandCategorySelection = true;
+    });
+  }
+
+  Stream<List<TransactionWallet>> _pinnedWalletsWatchStream() {
+    if (_pinnedWalletsStream == null ||
+        !identical(_pinnedWalletsDatabase, database)) {
+      _pinnedWalletsDatabase = database;
+      _pinnedWalletsStream =
+          database.getAllPinnedWallets(HomePageWidgetDisplay.PieChart).$1;
+    }
+    return _pinnedWalletsStream!;
+  }
+
+  Stream<List<CategoryWithTotal>> _categoryWatchStream(
+    AllWallets allWallets,
+    List<String>? walletPks,
+  ) {
+    final SearchFilters searchFilters = SearchFilters(expenseIncome: [
+      if (appStateSettings["pieChartIncomeAndExpenseOnly"] == true)
+        (widget.isIncome == true ? ExpenseIncome.income : ExpenseIncome.expense)
+    ]);
+    final PieChartSummaryStreamKey key = PieChartSummaryStreamKey.build(
+      allWallets: allWallets,
+      walletPks: walletPks,
+      isIncome: widget.isIncome,
+      followCustomPeriodCycle: true,
+      cycleSettingsExtension: "PieChart",
+      forcedDateTimeRange: null,
+      searchFilters: searchFilters,
+    );
+    if (_categoryStream == null || _categoryStreamKey != key) {
+      _categoryStreamKey = key;
+      _categoryStream = key.createStream();
+    }
+    return _categoryStream!;
   }
 
   void openPieChartSettings() async {
@@ -264,7 +327,7 @@ class _PieChartHomeAndCategorySummaryState
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<List<TransactionWallet>>(
-      stream: database.getAllPinnedWallets(HomePageWidgetDisplay.PieChart).$1,
+      stream: _pinnedWalletsWatchStream(),
       builder: (context, snapshot) {
         if (snapshot.hasData ||
             appStateSettings["pieChartAllWallets"] == true) {
@@ -272,30 +335,9 @@ class _PieChartHomeAndCategorySummaryState
               (snapshot.data ?? []).map((item) => item.walletPk).toList();
           if (walletPks.length <= 0 ||
               appStateSettings["pieChartAllWallets"] == true) walletPks = null;
+          final AllWallets allWallets = Provider.of<AllWallets>(context);
           return StreamBuilder<List<CategoryWithTotal>>(
-            stream:
-                database.watchTotalSpentInEachCategoryInTimeRangeFromCategories(
-              allWallets: Provider.of<AllWallets>(context),
-              start: DateTime.now(),
-              end: DateTime.now(),
-              categoryFks: null,
-              categoryFksExclude: null,
-              budgetTransactionFilters: null,
-              memberTransactionFilters: null,
-              allTime: true,
-              walletPks: walletPks,
-              isIncome: widget.isIncome,
-              followCustomPeriodCycle: true,
-              cycleSettingsExtension: "PieChart",
-              countUnassignedTransactions: true,
-              includeAllSubCategories: true,
-              searchFilters: SearchFilters(expenseIncome: [
-                if (appStateSettings["pieChartIncomeAndExpenseOnly"] == true)
-                  (widget.isIncome == true
-                      ? ExpenseIncome.income
-                      : ExpenseIncome.expense)
-              ]),
-            ),
+            stream: _categoryWatchStream(allWallets, walletPks),
             builder: (context, snapshot) {
               if (snapshot.hasData) {
                 TotalSpentCategoriesSummary s =
@@ -450,15 +492,7 @@ class _PieChartHomeAndCategorySummaryState
                                             totalSpent: s.totalSpent,
                                             setSelectedCategory:
                                                 (categoryPk, category) {
-                                              if (category == null) {
-                                                clearCategorySelection();
-                                              } else {
-                                                setState(() {
-                                                  selectedCategory = category;
-                                                  expandCategorySelection =
-                                                      true;
-                                                });
-                                              }
+                                              _selectCategory(category);
                                             },
                                             middleColor: getColor(context,
                                                 "lightDarkAccentHeavyLight"),

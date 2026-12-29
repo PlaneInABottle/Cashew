@@ -1,5 +1,6 @@
 import 'package:budget/database/tables.dart';
 import 'package:budget/pages/transactionFilters.dart';
+import 'package:budget/pages/transactionsSearchPage.dart';
 import 'package:budget/struct/currencyFunctions.dart';
 import 'package:budget/struct/databaseGlobal.dart';
 import 'package:budget/struct/defaultPreferences.dart';
@@ -192,6 +193,59 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining('= 123'));
     expect(opened, 1);
+  });
+
+  testWidgets('date-only chip opens date picker instead of filters',
+      (tester) async {
+    final db = FinanceDatabase(NativeDatabase.memory());
+    database = db;
+    addTearDown(db.close);
+    var filtersOpened = 0;
+    var dateOpened = 0;
+    await tester.pumpWidget(buildApp(
+      allWallets: sampleWallets(),
+      body: AppliedFilterChips(
+        searchFilters: SearchFilters(
+          dateTimeRange: DateTimeRange(
+            start: DateTime(2026, 12, 1),
+            end: DateTime(2026, 12, 10),
+          ),
+        ),
+        openFiltersSelection: () => filtersOpened++,
+        openSelectDate: () => dateOpened++,
+        clearSearchFilters: () {},
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AppliedFilterChip), findsOneWidget);
+    await tester.tap(find.byType(AppliedFilterChip));
+    await tester.pump();
+    expect(dateOpened, 1);
+    expect(filtersOpened, 0);
+  });
+
+  testWidgets('shared and added budget filter chips have distinct labels',
+      (tester) async {
+    final db = FinanceDatabase(NativeDatabase.memory());
+    database = db;
+    addTearDown(db.close);
+    await tester.pumpWidget(buildApp(
+      allWallets: sampleWallets(),
+      body: AppliedFilterChips(
+        searchFilters: SearchFilters(budgetTransactionFilters: [
+          BudgetTransactionFilters.sharedToOtherBudget,
+          BudgetTransactionFilters.addedToOtherBudget,
+        ]),
+        openFiltersSelection: () {},
+        clearSearchFilters: () {},
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AppliedFilterChip), findsNWidgets(2));
+    expect(find.text('Shared to other budgets'), findsOneWidget);
+    expect(find.text('Added to other budgets'), findsOneWidget);
   });
 
   testWidgets(

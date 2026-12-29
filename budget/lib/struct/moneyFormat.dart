@@ -80,12 +80,14 @@ String convertToMoney(AllWallets allWallets, double amount,
     bool forceCompactNumberFormatter = false,
     bool forceDefaultNumberFormatter = false,
     bool forceAbsoluteZero = true,
+    String? localeOverride,
+    bool preserveRequestedDecimals = false,
     NumberFormat Function(int? decimalDigits, String? locale, String? symbol)?
         getCustomNumberFormat}) {
   int numberDecimals = decimals ??
       allWallets.indexedByPk[appStateSettings["selectedWalletPk"]]?.decimals ??
       2;
-  if (numberDecimals > 2) {
+  if (!preserveRequestedDecimals && numberDecimals > 2) {
     final parts = (finalNumber ?? amount).toString().split('.');
     if (parts.length > 1 && parts[1].length < numberDecimals) {
       numberDecimals = parts[1].length;
@@ -111,7 +113,7 @@ String convertToMoney(AllWallets allWallets, double amount,
           : 0;
   String? locale = appStateSettings["customNumberFormat"] == true
       ? "en-US"
-      : Platform.localeName;
+      : (localeOverride ?? Platform.localeName);
   final currencySymbol =
       getCurrencyString(allWallets, currencyKey: currencyKey);
   final symbol = customSymbol ?? currencySymbol;
@@ -189,6 +191,59 @@ String formatOutputWithNewDelimiterAndDecimal({
   } else {
     return negativeSign + symbol + input + (currencyName ?? "");
   }
+}
+
+int foreignAmountDisplayDecimals(double amount, int minimumDecimals) {
+  final minimum = minimumDecimals.clamp(0, 20);
+  var raw = amount.toString();
+  if (raw.contains('e') || raw.contains('E')) {
+    raw = amount.toStringAsFixed(8);
+  }
+  final dot = raw.indexOf('.');
+  if (dot == -1) return minimum;
+  var fraction = raw.substring(dot + 1);
+  while (fraction.endsWith('0')) {
+    fraction = fraction.substring(0, fraction.length - 1);
+  }
+  final digits = fraction.length.clamp(0, 20);
+  return digits > minimum ? digits : minimum;
+}
+
+String convertForeignAmountToMoney(
+  double amount, {
+  required String currencyKey,
+  required int decimals,
+  String? localeOverride,
+}) {
+  final normalized = currentCurrencyCode(currencyKey.trim().toLowerCase()) ??
+      currencyKey.trim().toLowerCase();
+  final code = (currentCurrencyCode(currencyKey.trim().toLowerCase()) ??
+          currencyKey.trim())
+      .toUpperCase();
+  final symbol = currenciesJSON[normalized]?['Symbol']?.toString().trim() ?? '';
+  bool appendCode = false;
+  if (symbol.isNotEmpty && symbol.toUpperCase() != code) {
+    var matches = 0;
+    for (final entry in currenciesJSON.entries) {
+      if (entry.key.toLowerCase() == 'trl') continue;
+      final info = entry.value;
+      if (info is Map && (info['Symbol']?.toString().trim() ?? '') == symbol) {
+        matches++;
+        if (matches > 1) break;
+      }
+    }
+    appendCode = matches > 1;
+  }
+  return convertToMoney(
+    AllWallets(list: const [], indexedByPk: const {}),
+    amount,
+    currencyKey: normalized,
+    decimals: decimals,
+    allDecimals: true,
+    addCurrencyName: appendCode,
+    localeOverride: localeOverride,
+    preserveRequestedDecimals: true,
+  );
 }
 
 String getWalletStringName(AllWallets allWallets, TransactionWallet? wallet) {

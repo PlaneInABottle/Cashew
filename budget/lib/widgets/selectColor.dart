@@ -140,7 +140,7 @@ class _SelectColorState extends State<SelectColor> {
                               onTap: (colorPassed) {
                                 widget.setSelectedColor!(colorPassed);
                                 setState(() {
-                                  selectedColor = color;
+                                  selectedColor = colorPassed;
                                   selectedIndex = index;
                                 });
                               },
@@ -235,7 +235,7 @@ class _SelectColorState extends State<SelectColor> {
                                   onTap: (colorPassed) {
                                     widget.setSelectedColor!(colorPassed);
                                     setState(() {
-                                      selectedColor = color;
+                                      selectedColor = colorPassed;
                                       selectedIndex = index;
                                     });
                                     Future.delayed(Duration(milliseconds: 70),
@@ -260,6 +260,7 @@ class _SelectColorState extends State<SelectColor> {
                                     widget.setSelectedColor!(color);
                                     setState(() {
                                       selectedColor = color;
+                                      selectedIndex = index;
                                     });
                                     Future.delayed(Duration(milliseconds: 70),
                                         () {

@@ -74,6 +74,32 @@ extension DateUtils on DateTime {
   }
 }
 
+final Map<(bool, String, String), String> _percentDecimalSeparators = {};
+
+String _percentDecimalSeparator() {
+  final bool custom = appStateSettings["customNumberFormat"] == true;
+  final String locale = Platform.localeName;
+  final String customDecimal =
+      appStateSettings["numberFormatDecimal"]?.toString() ?? ".";
+  final key = (custom, custom ? customDecimal : "", custom ? "" : locale);
+  final cached = _percentDecimalSeparators[key];
+  if (cached != null) return cached;
+  String separator;
+  if (custom) {
+    separator = customDecimal;
+  } else {
+    try {
+      separator = NumberFormat.decimalPattern(locale).symbols.DECIMAL_SEP;
+    } catch (_) {
+      separator = ".";
+    }
+  }
+  if (_percentDecimalSeparators.length >= 16) {
+    _percentDecimalSeparators.remove(_percentDecimalSeparators.keys.first);
+  }
+  return _percentDecimalSeparators[key] = separator;
+}
+
 String convertToPercent(double amount,
     {double? finalNumber,
     int? numberDecimals,
@@ -129,7 +155,9 @@ String convertToPercent(double amount,
     }
   }
 
-  return absoluteZeroString(roundedAmount) + "%";
+  return absoluteZeroString(roundedAmount)
+          .replaceAll(".", _percentDecimalSeparator()) +
+      "%";
 }
 
 String removeLastCharacter(String text) {
@@ -213,6 +241,39 @@ checkYesterdayTodayTomorrow(DateTime date) {
   return false;
 }
 
+final Map<(String, String?), DateFormat> _dateFormatInstances = {};
+
+DateFormat getCachedDateFormat(String pattern, String? locale) {
+  final key = (pattern, locale);
+  final existing = _dateFormatInstances[key];
+  if (existing != null) return existing;
+  final format = DateFormat(pattern, locale);
+  if (_dateFormatInstances.length >= 64) {
+    _dateFormatInstances.remove(_dateFormatInstances.keys.first);
+  }
+  return _dateFormatInstances[key] = format;
+}
+
+final Map<(String, String?, int, bool), String> _formattedDateCache = {};
+
+String formatCachedDate(
+  DateTime date,
+  String pattern, {
+  String? locale,
+}) {
+  final key = (pattern, locale, date.microsecondsSinceEpoch, date.isUtc);
+  final existing = _formattedDateCache[key];
+  if (existing != null) return existing;
+  final formatted = getCachedDateFormat(pattern, locale).format(date);
+  if (_formattedDateCache.length >= 512) {
+    _formattedDateCache.remove(_formattedDateCache.keys.first);
+  }
+  return _formattedDateCache[key] = formatted;
+}
+
+final Map<(String?, bool, bool, bool, int, int, int, int?), String>
+    _wordedDateShortCache = {};
+
 // e.g. Today/Yesterday/Tomorrow/Tuesday/ Mar 15
 String getWordedDateShort(
   DateTime date, {
@@ -220,20 +281,46 @@ String getWordedDateShort(
   showTodayTomorrow = true,
   lowerCaseTodayTomorrow = false,
 }) {
-  if (showTodayTomorrow && checkYesterdayTodayTomorrow(date) != false) {
-    String todayTomorrowOut = checkYesterdayTodayTomorrow(date);
-    return lowerCaseTodayTomorrow
-        ? todayTomorrowOut.toLowerCase()
-        : todayTomorrowOut;
-  }
+  final String? locale = navigatorKey.currentContext?.locale.toString();
+  final int? todayKey = showTodayTomorrow
+      ? DateTime.now().justDay().microsecondsSinceEpoch
+      : null;
+  final key = (
+    locale,
+    includeYear == true,
+    showTodayTomorrow == true,
+    lowerCaseTodayTomorrow == true,
+    date.year,
+    date.month,
+    date.day,
+    todayKey,
+  );
+  final cached = _wordedDateShortCache[key];
+  if (cached != null) return cached;
 
-  final locale = navigatorKey.currentContext?.locale.toString();
-
-  if (includeYear) {
-    return DateFormat.yMMMd(locale).format(date);
+  String result;
+  if (showTodayTomorrow) {
+    final todayTomorrow = checkYesterdayTodayTomorrow(date);
+    if (todayTomorrow != false) {
+      result = lowerCaseTodayTomorrow
+          ? todayTomorrow.toString().toLowerCase()
+          : todayTomorrow.toString();
+    } else {
+      result = getCachedDateFormat(
+        includeYear == true ? 'yMMMd' : 'MMMd',
+        locale,
+      ).format(date);
+    }
   } else {
-    return DateFormat.MMMd(locale).format(date);
+    result = getCachedDateFormat(
+      includeYear == true ? 'yMMMd' : 'MMMd',
+      locale,
+    ).format(date);
   }
+  if (_wordedDateShortCache.length >= 512) {
+    _wordedDateShortCache.remove(_wordedDateShortCache.keys.first);
+  }
+  return _wordedDateShortCache[key] = result;
 }
 
 // e.g. Today/Yesterday/Tomorrow/Tuesday/ March 15
@@ -506,12 +593,52 @@ DateTimeRange getBudgetDate(Budget budget, DateTime currentDate) {
   );
 }
 
+final Map<
+    (
+      String,
+      String,
+      int,
+      String,
+      bool,
+      bool,
+      String?,
+      String?,
+      bool,
+    ),
+    String> _wordedNumberCache = {};
+
 String getWordedNumber(
     BuildContext context, AllWallets allWallets, double value) {
+  final String symbol = getCurrencyString(allWallets);
+  final TransactionWallet? selectedWallet =
+      allWallets.indexedByPk[appStateSettings["selectedWalletPk"]];
+  final bool customNumberFormat =
+      appStateSettings["customNumberFormat"] == true;
+  final String locale = customNumberFormat ? "en-US" : Platform.localeName;
+  final key = (
+    value.toString(),
+    symbol,
+    selectedWallet?.decimals ?? 2,
+    locale,
+    customNumberFormat,
+    appStateSettings["shortNumberFormat"] == "compact",
+    appStateSettings["numberFormatDelimiter"]?.toString(),
+    appStateSettings["numberFormatDecimal"]?.toString(),
+    appStateSettings["numberFormatCurrencyFirst"] != false,
+  );
+  final cached = _wordedNumberCache[key];
+  if (cached != null) return cached;
+
+  final String result;
   if (removeTrailingZeroes(value.toStringAsFixed(10)) == "0") {
-    return getCurrencyString(allWallets) + "0";
+    result = symbol + "0";
+  } else {
+    result = formatChartAmount(allWallets, value);
   }
-  return formatChartAmount(allWallets, value);
+  if (_wordedNumberCache.length >= 256) {
+    _wordedNumberCache.remove(_wordedNumberCache.keys.first);
+  }
+  return _wordedNumberCache[key] = result;
 }
 
 double getPercentBetweenDates(DateTimeRange timeRange, DateTime currentTime) {

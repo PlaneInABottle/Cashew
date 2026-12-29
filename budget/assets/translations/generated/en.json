@@ -1192,7 +1192,7 @@
   "fx-bank-invalid": "Enter a valid amount greater than zero.",
   "fx-bank-amount-helper": "Leave empty to use the market estimate.",
   "fx-bank-amount-confirmed-helper": "The entered bank amount is confirmed.",
-  "fx-use-estimate": "Confirm estimate",
+  "fx-use-estimate": "Confirm estimate as bank amount",
   "fx-use-initial-amount": "Use transaction amount",
   "fx-estimated-wallet": "Estimated wallet amount",
   "fx-confirmed-wallet": "Confirmed wallet amount",
@@ -1228,5 +1228,16 @@
   "backup-incompatible": "This backup is invalid or incompatible with this version of Cashew. Your current data was not replaced.",
   "backup-restore-failed": "Cashew could not complete the restore. Keep your backup and check the free space on your device.",
   "transactions-load-error": "Could not load transactions. Please try again.",
-  "retry": "Retry"
+  "retry": "Retry",
+  "erase-everything-local-description": "All data stored on this device will be permanently deleted. This cannot be undone without a local backup export.",
+  "fx-bank-amount-required": "Bank amount (required)",
+  "fx-enter-bank": "Enter bank amount",
+  "fx-currency-label": "Foreign currency",
+  "fx-wallet-currency-incompatible": "This account has transactions with foreign currency details. Remove those foreign currency details before changing the account currency.",
+  "fx-wallet-merge-incompatible": "These accounts can't be merged because some transactions have foreign currency details for a different currency. Remove those foreign currency details before merging.",
+  "fx-bulk-move-incompatible": "The selected transactions can't be moved to that account because their foreign currency details require a matching account currency. Choose an account with the same currency or remove the foreign currency details first.",
+  "transfer-currency-hint": "Change currency",
+  "transfer-title-placeholder": "Title (optional)",
+  "fx-no-rate-pair": "No market rate is available for {from} → {to}.",
+  "fx-open-exchange-rates": "Tap to open exchange rates."
 }

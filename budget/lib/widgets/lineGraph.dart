@@ -44,10 +44,52 @@ class _LineChart extends StatefulWidget {
   State<_LineChart> createState() => _LineChartState();
 }
 
+bool _chartValueEquals(Object? a, Object? b) {
+  if (identical(a, b)) return true;
+  if (a is double && b is double) {
+    return a == b || (a.isNaN && b.isNaN);
+  }
+  if (a is DateTime && b is DateTime) {
+    return a.microsecondsSinceEpoch == b.microsecondsSinceEpoch &&
+        a.isUtc == b.isUtc;
+  }
+  if (a is List && b is List) {
+    if (a.length != b.length) return false;
+    for (int i = 0; i < a.length; i++) {
+      if (!_chartValueEquals(a[i], b[i])) return false;
+    }
+    return true;
+  }
+  return a == b;
+}
+
+int _chartValueHash(Object? value) {
+  if (value is double && value.isNaN) return double.nan.hashCode;
+  if (value is DateTime) {
+    return Object.hash(value.microsecondsSinceEpoch, value.isUtc);
+  }
+  if (value is List) return Object.hashAll(value.map(_chartValueHash));
+  return value.hashCode;
+}
+
+class _LineChartCacheKey {
+  _LineChartCacheKey(this.values);
+  final List<Object?> values;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _LineChartCacheKey && _chartValueEquals(values, other.values);
+
+  @override
+  int get hashCode => Object.hashAll(values.map(_chartValueHash));
+}
+
 class _LineChartState extends State<_LineChart> {
   bool loaded = false;
   bool _didStartReveal = false;
   double extraHorizontalPadding = 10;
+  LineChartData? _cachedData;
+  _LineChartCacheKey? _cachedDataKey;
 
   @override
   void didChangeDependencies() {
@@ -68,17 +110,51 @@ class _LineChartState extends State<_LineChart> {
     });
   }
 
+  LineChartData _resolveData(
+    BuildContext context,
+    AllWallets allWallets,
+  ) {
+    final key = _LineChartCacheKey([
+      loaded,
+      widget.spots,
+      widget.maxPair.x,
+      widget.maxPair.y,
+      widget.minPair.x,
+      widget.minPair.y,
+      widget.color,
+      widget.colors,
+      widget.isCurved,
+      widget.endDate?.microsecondsSinceEpoch,
+      widget.verticalLineAt,
+      widget.horizontalLineAt,
+      widget.enableTouch,
+      widget.extraLeftPaddingIfSmall,
+      widget.amountBefore,
+      extraHorizontalPadding,
+      Theme.of(context).brightness,
+      getIsFullScreen(context),
+      measureCurrencyStringExtraWidth(allWallets),
+      appStateSettings["removeZeroTransactionEntries"] == true,
+    ]);
+    if (_cachedData == null || _cachedDataKey != key) {
+      _cachedData = data;
+      _cachedDataKey = key;
+    }
+    return _cachedData!;
+  }
+
   @override
   Widget build(BuildContext context) {
     final bool reduceMotion = appStateSettings["batterySaver"] == true ||
         (MediaQuery.maybeOf(context)?.disableAnimations ?? false);
+    final AllWallets allWallets = Provider.of<AllWallets>(context);
     return Padding(
       padding: EdgeInsets.only(
           right: 15 + extraHorizontalPadding, top: 8, bottom: 0),
       child: GestureDetector(
         child: RepaintBoundary(
           child: LineChart(
-            data,
+            _resolveData(context, allWallets),
             duration: reduceMotion
                 ? Duration.zero
                 : const Duration(milliseconds: 400),

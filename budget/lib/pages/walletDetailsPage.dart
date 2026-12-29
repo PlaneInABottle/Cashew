@@ -15,6 +15,7 @@ import 'package:budget/struct/currencyFunctions.dart';
 import 'package:budget/struct/databaseGlobal.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:budget/struct/spendingSummaryHelper.dart';
+import 'package:budget/struct/pieChartSummaryStream.dart';
 import 'package:budget/widgets/animatedExpanded.dart';
 import 'package:budget/widgets/budgetHistoryLineGraph.dart';
 import 'package:budget/widgets/button.dart';
@@ -1927,6 +1928,29 @@ class _WalletCategoryPieChartState extends State<WalletCategoryPieChart> {
   bool isIncome = false;
   GlobalKey<PieChartDisplayState> _pieChartDisplayStateKey = GlobalKey();
   bool showAllSubcategories = appStateSettings["showAllSubcategories"];
+  PieChartSummaryStreamKey? _categoryStreamKey;
+  Stream<List<CategoryWithTotal>>? _categoryStream;
+
+  void _clearSelectedCategory() {
+    _pieChartDisplayStateKey.currentState?.setTouchedIndex(-1);
+    if (selectedCategory == null) return;
+    setState(() {
+      selectedCategory = null;
+    });
+    widget.onSelectedCategory(null);
+  }
+
+  void _selectCategory(TransactionCategory? category) {
+    if (category == null) {
+      _clearSelectedCategory();
+      return;
+    }
+    if (selectedCategory?.categoryPk == category.categoryPk) return;
+    setState(() {
+      selectedCategory = category;
+    });
+    widget.onSelectedCategory(selectedCategory);
+  }
 
   void toggleAllSubcategories() {
     setState(() {
@@ -1939,6 +1963,24 @@ class _WalletCategoryPieChartState extends State<WalletCategoryPieChart> {
 
     updateSettings("showAllSubcategories", showAllSubcategories,
         updateGlobalState: false);
+  }
+
+  Stream<List<CategoryWithTotal>> _categoryWatchStream() {
+    final AllWallets allWallets = Provider.of<AllWallets>(context);
+    final PieChartSummaryStreamKey key = PieChartSummaryStreamKey.build(
+      allWallets: allWallets,
+      walletPks: widget.walletPks,
+      isIncome: isIncome,
+      followCustomPeriodCycle: widget.isAllSpending,
+      cycleSettingsExtension: widget.cycleSettingsExtension,
+      forcedDateTimeRange: widget.selectedDateTimeRange,
+      searchFilters: widget.searchFilters,
+    );
+    if (_categoryStream == null || _categoryStreamKey != key) {
+      _categoryStreamKey = key;
+      _categoryStream = key.createStream();
+    }
+    return _categoryStream!;
   }
 
   @override
@@ -1957,13 +1999,15 @@ class _WalletCategoryPieChartState extends State<WalletCategoryPieChart> {
             child: IncomeExpenseTabSelector(
               hasBorderRadius: true,
               onTabChanged: (income) {
+                final bool hadSelection = selectedCategory != null;
+                if (income == isIncome && !hadSelection) return;
                 setState(() {
                   isIncome = income;
                   selectedCategory = null;
                 });
                 _pieChartDisplayStateKey.currentState?.setTouchedIndex(-1);
                 widget.onSelectedIncome(income);
-                widget.onSelectedCategory(selectedCategory);
+                if (hadSelection) widget.onSelectedCategory(null);
               },
               initialTabIsIncome: false,
               incomeLabel: "incoming".tr(),
@@ -1973,25 +2017,7 @@ class _WalletCategoryPieChartState extends State<WalletCategoryPieChart> {
         ),
         SizedBox(height: 10),
         StreamBuilder<List<CategoryWithTotal>>(
-          stream:
-              database.watchTotalSpentInEachCategoryInTimeRangeFromCategories(
-            allWallets: Provider.of<AllWallets>(context),
-            start: DateTime.now(),
-            end: DateTime.now(),
-            categoryFks: null,
-            categoryFksExclude: null,
-            budgetTransactionFilters: null,
-            memberTransactionFilters: null,
-            allTime: true,
-            walletPks: widget.walletPks,
-            isIncome: isIncome,
-            followCustomPeriodCycle: widget.isAllSpending,
-            cycleSettingsExtension: widget.cycleSettingsExtension,
-            forcedDateTimeRange: widget.selectedDateTimeRange,
-            countUnassignedTransactions: true,
-            includeAllSubCategories: true,
-            searchFilters: widget.searchFilters,
-          ),
+          stream: _categoryWatchStream(),
           builder: (context, snapshot) {
             if (snapshot.hasData) {
               TotalSpentCategoriesSummary s = watchTotalSpentInTimeRangeHelper(
@@ -2075,25 +2101,15 @@ class _WalletCategoryPieChartState extends State<WalletCategoryPieChart> {
                     pieChartDisplayStateKey: _pieChartDisplayStateKey,
                     data: s.dataFilterUnassignedTransactions,
                     totalSpent: s.totalSpent,
-                    setSelectedCategory: (categoryPk, category) async {
-                      setState(() {
-                        selectedCategory = category;
-                      });
-                      widget.onSelectedCategory(selectedCategory);
+                    setSelectedCategory: (categoryPk, category) {
+                      _selectCategory(category);
                     },
                   ),
                   PieChartOptions(
                     isIncomeBudget: false,
                     hasSubCategories: s.hasSubCategories,
                     selectedCategory: selectedCategory,
-                    onClearSelection: () {
-                      setState(() {
-                        selectedCategory = null;
-                      });
-                      _pieChartDisplayStateKey.currentState
-                          ?.setTouchedIndex(-1);
-                      widget.onSelectedCategory(selectedCategory);
-                    },
+                    onClearSelection: _clearSelectedCategory,
                     onEditSpendingGoals: null,
                     toggleAllSubCategories: toggleAllSubcategories,
                     showAllSubcategories: showAllSubcategories,

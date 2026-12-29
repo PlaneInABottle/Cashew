@@ -259,159 +259,182 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin {
             AndroidOnly(child: RenderHomePageWidgets()),
             Scaffold(
               resizeToAvoidBottomInset: false,
-              body: ScrollbarWrap(
-                scrollController: _scrollController,
-                child: ListView(
-                  controller: _scrollController,
-                  children: [
-                    PreviewDemoWarning(),
-                    if (useSmallBanner) SizedBox(height: 13),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      crossAxisAlignment: CrossAxisAlignment.center,
+              body: Stack(
+                children: [
+                  ScrollbarWrap(
+                    scrollController: _scrollController,
+                    child: ListView(
+                      controller: _scrollController,
                       children: [
-                        useSmallBanner
-                            ? Expanded(
-                                child: HomePageWelcomeBannerSmall(
-                                  showUsername: showUsername,
-                                  showGreeting: showGreeting,
-                                  username: appStateSettings["username"] ?? "",
-                                ),
-                              )
-                            : SizedBox.shrink(),
-                        Tooltip(
-                          message: "edit-home".tr(),
-                          child: IconButton(
-                            padding: EdgeInsetsDirectional.all(15),
-                            onPressed: () {
-                              pushRoute(context, EditHomePage());
-                            },
-                            icon: Icon(appStateSettings["outlinedIcons"]
-                                ? Icons.more_vert_outlined
-                                : Icons.more_vert_rounded),
-                          ),
-                        ),
-                      ],
-                    ),
-                    // Wipe all remaining pixels off - sometimes graphics artifacts are left behind
-                    Container(
-                        height: 1,
-                        color: Theme.of(context).colorScheme.background),
-
-                    showWelcomeBanner
-                        ? ConstrainedBox(
-                            constraints: BoxConstraints(
-                                minHeight: getExpandedHeaderHeight(
-                                        context, null,
-                                        isHomePageSpace: true) /
-                                    1.34),
-                            child: Container(
-                              // Subtract one (1) here because of the thickness of the wiper above
-                              alignment: AlignmentDirectional.bottomStart,
-                              padding: EdgeInsetsDirectional.only(
-                                  start: 9,
-                                  bottom: enableDoubleColumn(context) ? 10 : 17,
-                                  end: 9),
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  HomePageUsername(
-                                    animationControllerHeader:
-                                        _animationControllerHeader,
-                                    animationControllerHeader2:
-                                        _animationControllerHeader2,
-                                    showUsername: showUsername,
-                                    showGreeting: showGreeting,
-                                    enterNameBottomSheet: enterNameBottomSheet,
-                                    username:
-                                        appStateSettings["username"] ?? "",
-                                  ),
-                                ],
-                              ),
-                            ),
-                          )
-                        : SizedBox(height: 5),
-                    // Not full screen
-                    if (enableDoubleColumn(context) != true) ...[
-                      KeepAliveClientMixin(child: HomePageRatingBox()),
-                      for (String sectionKey
-                          in appStateSettings["homePageOrder"])
-                        homePageSections[sectionKey] ?? SizedBox.shrink(),
-                    ],
-                    // Full screen top section
-                    if (enableDoubleColumn(context) == true) ...[
-                      for (String sectionKey
-                          in appStateSettings["homePageOrderFullScreen"])
-                        if (homePageSectionsFullScreenCenter
-                            .contains(sectionKey))
-                          homePageSections[sectionKey] ?? SizedBox.shrink()
-                    ],
-                    // Full screen bottom split section
-                    if (enableDoubleColumn(context) == true)
-                      LayoutBuilder(builder: (context, constraints) {
-                        return Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                        PreviewDemoWarning(),
+                        if (useSmallBanner) SizedBox(height: 13),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
-                            Flexible(
-                              child: Column(
-                                children: [
-                                  for (String sectionKey in appStateSettings[
-                                      "homePageOrderFullScreen"])
-                                    if (homePageSectionsFullScreenLeft
-                                        .contains(sectionKey))
-                                      LinearGradientFadedEdges(
-                                        enableStart: false,
-                                        enableBottom: false,
-                                        enableTop: false,
-                                        child: ClipRRect(
-                                          clipper: RightSideClipper(),
-                                          child: homePageSections[sectionKey] ??
-                                              SizedBox.shrink(),
-                                        ),
-                                      ),
-                                ],
-                              ),
-                            ),
-                            Flexible(
-                              child: Column(
-                                children: [
-                                  for (String sectionKey in appStateSettings[
-                                      "homePageOrderFullScreen"])
-                                    if (homePageSectionsFullScreenRight
-                                        .contains(sectionKey))
-                                      LinearGradientFadedEdges(
-                                        enableEnd: false,
-                                        enableBottom: false,
-                                        enableTop: false,
-                                        child: ClipRRect(
-                                          clipper: RightSideClipper(),
-                                          child: homePageSections[sectionKey] ??
-                                              SizedBox.shrink(),
-                                        ),
-                                      ),
-                                ],
+                            useSmallBanner
+                                ? Expanded(
+                                    child: HomePageWelcomeBannerSmall(
+                                      showUsername: showUsername,
+                                      showGreeting: showGreeting,
+                                      username:
+                                          appStateSettings["username"] ?? "",
+                                    ),
+                                  )
+                                : SizedBox.shrink(),
+                            Tooltip(
+                              message: "edit-home".tr(),
+                              child: IconButton(
+                                padding: EdgeInsetsDirectional.all(15),
+                                onPressed: () {
+                                  pushRoute(context, EditHomePage());
+                                },
+                                icon: Icon(appStateSettings["outlinedIcons"]
+                                    ? Icons.more_vert_outlined
+                                    : Icons.more_vert_rounded),
                               ),
                             ),
                           ],
-                        );
-                      }),
-                    SizedBox(
-                      height: enableDoubleColumn(context) == true
-                          ? 40
-                          : areAllDisabledAfterTransactionsList(
-                                  homePageSections)
-                              ? 25
-                              : 73,
+                        ),
+                        // Wipe all remaining pixels off - sometimes graphics artifacts are left behind
+                        Container(
+                            height: 1,
+                            color: Theme.of(context).colorScheme.background),
+
+                        showWelcomeBanner
+                            ? ConstrainedBox(
+                                constraints: BoxConstraints(
+                                    minHeight: getExpandedHeaderHeight(
+                                            context, null,
+                                            isHomePageSpace: true) /
+                                        1.34),
+                                child: Container(
+                                  // Subtract one (1) here because of the thickness of the wiper above
+                                  alignment: AlignmentDirectional.bottomStart,
+                                  padding: EdgeInsetsDirectional.only(
+                                      start: 9,
+                                      bottom:
+                                          enableDoubleColumn(context) ? 10 : 17,
+                                      end: 9),
+                                  child: Row(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      HomePageUsername(
+                                        animationControllerHeader:
+                                            _animationControllerHeader,
+                                        animationControllerHeader2:
+                                            _animationControllerHeader2,
+                                        showUsername: showUsername,
+                                        showGreeting: showGreeting,
+                                        enterNameBottomSheet:
+                                            enterNameBottomSheet,
+                                        username:
+                                            appStateSettings["username"] ?? "",
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              )
+                            : SizedBox(height: 5),
+                        // Not full screen
+                        if (enableDoubleColumn(context) != true) ...[
+                          KeepAliveClientMixin(child: HomePageRatingBox()),
+                          for (String sectionKey
+                              in appStateSettings["homePageOrder"])
+                            homePageSections[sectionKey] ?? SizedBox.shrink(),
+                        ],
+                        // Full screen top section
+                        if (enableDoubleColumn(context) == true) ...[
+                          for (String sectionKey
+                              in appStateSettings["homePageOrderFullScreen"])
+                            if (homePageSectionsFullScreenCenter
+                                .contains(sectionKey))
+                              homePageSections[sectionKey] ?? SizedBox.shrink()
+                        ],
+                        // Full screen bottom split section
+                        if (enableDoubleColumn(context) == true)
+                          LayoutBuilder(builder: (context, constraints) {
+                            return Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Flexible(
+                                  child: Column(
+                                    children: [
+                                      for (String sectionKey
+                                          in appStateSettings[
+                                              "homePageOrderFullScreen"])
+                                        if (homePageSectionsFullScreenLeft
+                                            .contains(sectionKey))
+                                          LinearGradientFadedEdges(
+                                            enableStart: false,
+                                            enableBottom: false,
+                                            enableTop: false,
+                                            child: ClipRRect(
+                                              clipper: RightSideClipper(),
+                                              child: homePageSections[
+                                                      sectionKey] ??
+                                                  SizedBox.shrink(),
+                                            ),
+                                          ),
+                                    ],
+                                  ),
+                                ),
+                                Flexible(
+                                  child: Column(
+                                    children: [
+                                      for (String sectionKey
+                                          in appStateSettings[
+                                              "homePageOrderFullScreen"])
+                                        if (homePageSectionsFullScreenRight
+                                            .contains(sectionKey))
+                                          LinearGradientFadedEdges(
+                                            enableEnd: false,
+                                            enableBottom: false,
+                                            enableTop: false,
+                                            child: ClipRRect(
+                                              clipper: RightSideClipper(),
+                                              child: homePageSections[
+                                                      sectionKey] ??
+                                                  SizedBox.shrink(),
+                                            ),
+                                          ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            );
+                          }),
+                        SizedBox(
+                          height: enableDoubleColumn(context) == true
+                              ? 40
+                              : areAllDisabledAfterTransactionsList(
+                                      homePageSections)
+                                  ? 25
+                                  : 73,
+                        ),
+                        // Wipe all remaining pixels off - sometimes graphics artifacts are left behind
+                        Container(
+                            height: 1,
+                            color: Theme.of(context).colorScheme.background),
+                      ],
                     ),
-                    // Wipe all remaining pixels off - sometimes graphics artifacts are left behind
-                    Container(
-                        height: 1,
-                        color: Theme.of(context).colorScheme.background),
-                  ],
-                ),
+                  ),
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: IgnorePointer(
+                      child: Container(
+                        key: const Key("home-status-bar-scrim"),
+                        height: MediaQuery.paddingOf(context).top,
+                        color: Theme.of(context).scaffoldBackgroundColor,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
             SelectedTransactionsAppBar(

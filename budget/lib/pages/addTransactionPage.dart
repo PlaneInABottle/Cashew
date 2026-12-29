@@ -89,6 +89,25 @@ dynamic transactionTypeDisplayToEnum = {
   TransactionSpecialType.credit: "Lent",
 };
 
+bool canUseForeignExpenseFor({
+  required bool transferBalancePopup,
+  required bool selectedIncome,
+  required TransactionSpecialType? selectedType,
+  required bool addedToLoanObjective,
+  required TransactionCategory? category,
+  required bool hasPairedTransaction,
+  required String? walletCode,
+}) {
+  return !transferBalancePopup &&
+      !selectedIncome &&
+      selectedType == null &&
+      !addedToLoanObjective &&
+      category != null &&
+      category.categoryPk != "0" &&
+      !hasPairedTransaction &&
+      (walletCode?.isNotEmpty ?? false);
+}
+
 class AddTransactionPage extends StatefulWidget {
   AddTransactionPage({
     Key? key,
@@ -354,14 +373,15 @@ class _AddTransactionPageState extends State<AddTransactionPage>
   String? get walletCode =>
       currentCurrencyCode(getSelectedWallet(listen: false)?.currency);
 
-  bool get canUseForeignExpense =>
-      !widget.transferBalancePopup &&
-      !selectedIncome &&
-      selectedType == null &&
-      !isAddedToLoanObjective &&
-      selectedCategory?.categoryPk != "0" &&
-      widget.transaction?.pairedTransactionFk == null &&
-      (walletCode?.isNotEmpty ?? false);
+  bool get canUseForeignExpense => canUseForeignExpenseFor(
+        transferBalancePopup: widget.transferBalancePopup,
+        selectedIncome: selectedIncome,
+        selectedType: selectedType,
+        addedToLoanObjective: isAddedToLoanObjective,
+        category: selectedCategory,
+        hasPairedTransaction: widget.transaction?.pairedTransactionFk != null,
+        walletCode: walletCode,
+      );
 
   bool get incompatibleExpense =>
       foreignExpense != null &&
@@ -1216,9 +1236,23 @@ class _AddTransactionPageState extends State<AddTransactionPage>
               if (incompatibleExpense)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Text('fx-incompatible'.tr(),
-                      style: TextStyle(
-                          color: Theme.of(context).colorScheme.error)),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('fx-incompatible'.tr(),
+                          style: TextStyle(
+                              color: Theme.of(context).colorScheme.error)),
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: TextButton.icon(
+                          key: const Key('fx-inline-remove'),
+                          onPressed: () => applyForeignExpense(null),
+                          icon: const Icon(Icons.delete_outline, size: 18),
+                          label: Text('fx-remove'.tr()),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               Container(height: 10),
               Padding(

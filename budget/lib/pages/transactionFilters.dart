@@ -1416,7 +1416,7 @@ class AppliedFilterChips extends StatelessWidget {
     if (searchFilters.budgetTransactionFilters
         .contains(BudgetTransactionFilters.sharedToOtherBudget)) {
       out.add(AppliedFilterChip(
-        label: "added-to-other-budgets".tr(),
+        label: "shared-to-other-budgets".tr(),
         openFiltersSelection: openFiltersSelection,
       ));
     }
@@ -1515,9 +1515,7 @@ class AppliedFilterChips extends StatelessWidget {
       ));
     }
     // Date and time range
-    if (out.length > 0 &&
-        openSelectDate != null &&
-        searchFilters.dateTimeRange != null) {
+    if (openSelectDate != null && searchFilters.dateTimeRange != null) {
       out.add(AppliedFilterChip(
         label: getWordedDateShortMore(
               searchFilters.dateTimeRange!.start,

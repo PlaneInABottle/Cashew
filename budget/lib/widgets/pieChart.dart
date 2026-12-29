@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:budget/colors.dart';
 import 'package:budget/database/tables.dart';
 import 'package:budget/struct/databaseGlobal.dart';
@@ -171,13 +173,66 @@ class PieChartDisplay extends StatefulWidget {
   State<StatefulWidget> createState() => PieChartDisplayState();
 }
 
+class _PieChartDataCacheKey {
+  const _PieChartDataCacheKey({
+    required this.dataSignature,
+    required this.totalSpent,
+    required this.touchedIndex,
+    required this.theme,
+    required this.localeTag,
+    required this.reduceMotion,
+    required this.doubleColumn,
+    required this.disableLarge,
+    required this.settingsSignature,
+  });
+
+  final String dataSignature;
+  final double totalSpent;
+  final int touchedIndex;
+  final ThemeData theme;
+  final String localeTag;
+  final bool reduceMotion;
+  final bool doubleColumn;
+  final bool disableLarge;
+  final String settingsSignature;
+
+  @override
+  bool operator ==(Object other) {
+    return other is _PieChartDataCacheKey &&
+        dataSignature == other.dataSignature &&
+        totalSpent == other.totalSpent &&
+        touchedIndex == other.touchedIndex &&
+        theme == other.theme &&
+        localeTag == other.localeTag &&
+        reduceMotion == other.reduceMotion &&
+        doubleColumn == other.doubleColumn &&
+        disableLarge == other.disableLarge &&
+        settingsSignature == other.settingsSignature;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+        dataSignature,
+        totalSpent,
+        touchedIndex,
+        theme,
+        localeTag,
+        reduceMotion,
+        doubleColumn,
+        disableLarge,
+        settingsSignature,
+      );
+}
+
 class PieChartDisplayState extends State<PieChartDisplay> {
   int touchedIndex = -1;
+  _PieChartDataCacheKey? _pieChartDataCacheKey;
+  PieChartData? _cachedPieChartData;
 
   @override
   void didUpdateWidget(covariant PieChartDisplay oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (touchedIndex < 0) return;
+    if (touchedIndex < 0 || touchedIndex >= oldWidget.data.length) return;
     final selected = oldWidget.data[touchedIndex].category.categoryPk;
     touchedIndex =
         widget.data.indexWhere((item) => item.category.categoryPk == selected);
@@ -228,22 +283,14 @@ class PieChartDisplayState extends State<PieChartDisplay> {
         (MediaQuery.maybeOf(context)?.disableAnimations ?? false);
     final Duration transition =
         reduceMotion ? Duration.zero : const Duration(milliseconds: 400);
+    final PieChartData pieChartData = _pieChartDataFor(context);
     return PinWheelReveal(
       delay: Duration.zero,
       duration: transition,
       curve: Curves.easeOutCubic,
       child: RepaintBoundary(
         child: PieChart(
-          PieChartData(
-            startDegreeOffset: -45,
-            pieTouchData: PieTouchData(touchCallback: _handleTouch),
-            borderData: FlBorderData(
-              show: false,
-            ),
-            sectionsSpace: 0,
-            centerSpaceRadius: 0,
-            sections: showingSections(),
-          ),
+          pieChartData,
           swapAnimationDuration: transition,
           swapAnimationCurve:
               reduceMotion ? Curves.linear : Curves.easeOutCubic,
@@ -252,18 +299,93 @@ class PieChartDisplayState extends State<PieChartDisplay> {
     );
   }
 
+  String _dataSignature() {
+    return jsonEncode([
+      for (final CategoryWithTotal item in widget.data)
+        [
+          item.category.categoryPk,
+          item.total,
+          item.category.colour,
+          item.category.iconName,
+          item.category.emojiIconName,
+        ],
+    ]);
+  }
+
+  String _settingsSignature() {
+    return jsonEncode([
+      for (final String key in <String>[
+        'batterySaver',
+        'percentagePrecision',
+        'customNumberFormat',
+        'numberFormatDecimal',
+        'numberFormatDelimiter',
+        'numberFormatCurrencyFirst',
+        'increaseTextContrast',
+        'font',
+        'locale',
+        'colorTintCategoryIcon',
+        'materialYou',
+        'accentSystemColor',
+        'accentColor',
+        'theme',
+      ])
+        appStateSettings[key]?.toString(),
+    ]);
+  }
+
+  PieChartData _pieChartDataFor(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final String localeTag =
+        Localizations.maybeLocaleOf(context)?.toLanguageTag() ?? '';
+    final bool reduceMotion = appStateSettings["batterySaver"] == true ||
+        (MediaQuery.maybeOf(context)?.disableAnimations ?? false);
+    final bool doubleColumn = enableDoubleColumn(context);
+    final _PieChartDataCacheKey cacheKey = _PieChartDataCacheKey(
+      dataSignature: _dataSignature(),
+      totalSpent: widget.totalSpent,
+      touchedIndex: touchedIndex,
+      theme: theme,
+      localeTag: localeTag,
+      reduceMotion: reduceMotion,
+      doubleColumn: doubleColumn,
+      disableLarge: widget.disableLarge,
+      settingsSignature: _settingsSignature(),
+    );
+    final PieChartData? cached = _cachedPieChartData;
+    if (cached != null && cacheKey == _pieChartDataCacheKey) return cached;
+
+    final PieChartData data = PieChartData(
+      startDegreeOffset: -45,
+      pieTouchData: PieTouchData(touchCallback: _handleTouch),
+      borderData: FlBorderData(
+        show: false,
+      ),
+      sectionsSpace: 0,
+      centerSpaceRadius: 0,
+      sections: _showingSections(context, doubleColumn),
+    );
+    _pieChartDataCacheKey = cacheKey;
+    _cachedPieChartData = data;
+    return data;
+  }
+
   List<PieChartSectionData> showingSections() {
+    return _showingSections(context, enableDoubleColumn(context));
+  }
+
+  List<PieChartSectionData> _showingSections(
+      BuildContext context, bool doubleColumn) {
     double totalPercentAccumulated = 0;
     return List.generate(widget.data.length, (i) {
       final bool isTouched = i == touchedIndex;
-      final double radius =
-          enableDoubleColumn(context) == false || widget.disableLarge
-              ? isTouched
-                  ? 106.0
-                  : 100.0
-              : isTouched
-                  ? 146.0
-                  : 136.0;
+      final double radius = doubleColumn == false || widget.disableLarge
+          ? isTouched
+              ? 106.0
+              : 100.0
+          : isTouched
+              ? 146.0
+              : 136.0;
       final double widgetScale = isTouched ? 1.3 : 1.0;
       bool isTouchingSameColorSection = false;
       if (nullIfIndexOutOfRange(widget.data, i - 1)?.category.colour ==

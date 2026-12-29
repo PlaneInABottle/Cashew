@@ -64,6 +64,25 @@ void main() {
     expect(render(2, 'try'), '₺1.234:56');
   });
 
+  test('percent labels follow the selected decimal separator', () {
+    final previousCustom = appStateSettings['customNumberFormat'];
+    final previousDecimal = appStateSettings['numberFormatDecimal'];
+    try {
+      appStateSettings['customNumberFormat'] = true;
+      appStateSettings['numberFormatDecimal'] = ',';
+      expect(convertToPercent(524.83, numberDecimals: 2), '524,83%');
+      expect(
+          convertToPercent(100.0,
+              numberDecimals: 2, shouldRemoveTrailingZeroes: true),
+          '100%');
+      appStateSettings['numberFormatDecimal'] = '.';
+      expect(convertToPercent(524.83, numberDecimals: 2), '524.83%');
+    } finally {
+      appStateSettings['customNumberFormat'] = previousCustom;
+      appStateSettings['numberFormatDecimal'] = previousDecimal;
+    }
+  });
+
   test('currency totals group modern and legacy lira without rewriting wallets',
       () async {
     final db = FinanceDatabase(NativeDatabase.memory());

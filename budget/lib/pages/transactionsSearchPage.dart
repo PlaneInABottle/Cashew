@@ -300,6 +300,9 @@ class TransactionsSearchPageState extends State<TransactionsSearchPage>
                 openFiltersSelection: () {
                   selectFilters(context);
                 },
+                openSelectDate: () {
+                  selectDateRange(context);
+                },
                 clearSearchFilters: clearSearchFilters,
               ),
             ),
