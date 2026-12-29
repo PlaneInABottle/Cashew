@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:budget/colors.dart';
 import 'package:budget/database/generatePreviewData.dart';
 import 'package:budget/database/tables.dart';
@@ -76,6 +78,8 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin {
   late AnimationController _animationControllerHeader;
   late AnimationController _animationControllerHeader2;
   final _selection = ValueNotifier<int>(1);
+  int _pendingSelection = 1;
+  Timer? _selectionTimer;
 
   void initState() {
     super.initState();
@@ -98,11 +102,30 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin {
 
   @override
   void dispose() {
+    _selectionTimer?.cancel();
     _animationControllerHeader.dispose();
     _animationControllerHeader2.dispose();
     _selection.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  void _onSelectorSelected(int index) {
+    _pendingSelection = index;
+    _selectionTimer?.cancel();
+    if (index == _selection.value) {
+      _selectionTimer = null;
+      return;
+    }
+    // Coalesce rapid taps so only the final selector change rebuilds the
+    // transaction list and graph.
+    _selectionTimer = Timer(const Duration(milliseconds: 50), () {
+      _selectionTimer = null;
+      if (!mounted) return;
+      if (_selection.value != _pendingSelection) {
+        _selection.value = _pendingSelection;
+      }
+    });
   }
 
   bool areAllDisabledAfterTransactionsList(
@@ -140,9 +163,7 @@ class HomePageState extends State<HomePage> with TickerProviderStateMixin {
               ? null
               : ["all", "outgoing", "incoming"],
           useHorizontalPaddingConstrained: false,
-          onSelected: (index) {
-            _selection.value = index;
-          }),
+          onSelected: _onSelectorSelected),
     );
     Widget? homePageTransactionsList =
         isHomeScreenSectionEnabled(context, "showTransactionsList") == true

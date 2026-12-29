@@ -5,6 +5,7 @@ import 'package:budget/pages/editWalletsPage.dart';
 import 'package:budget/pages/exchangeRatesPage.dart';
 import 'package:budget/pages/settingsPage.dart';
 import 'package:budget/struct/currencyFunctions.dart';
+import 'package:budget/struct/currencyLocalization.dart';
 import 'package:budget/struct/databaseGlobal.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:budget/struct/transferBalance.dart';
@@ -211,20 +212,8 @@ class _AddWalletPageState extends State<AddWalletPage> {
     } else {
       Map<String, dynamic> outCurrencies = {};
       for (String key in currenciesJSON.keys) {
-        dynamic currency = currenciesJSON[key];
-        if ((currency["CountryName"] != null &&
-                currency["CountryName"]
-                    .toLowerCase()
-                    .contains(searchTerm.toLowerCase())) ||
-            (currency["Currency"] != null &&
-                currency["Currency"]
-                    .toLowerCase()
-                    .contains(searchTerm.toLowerCase())) ||
-            (currency["Code"] != null &&
-                currency["Code"]
-                    .toLowerCase()
-                    .contains(searchTerm.toLowerCase()))) {
-          outCurrencies[key] = currency;
+        if (currencyMatchesSearch(key, searchTerm)) {
+          outCurrencies[key] = currenciesJSON[key];
         }
       }
       setState(() {
@@ -308,6 +297,7 @@ class _AddWalletPageState extends State<AddWalletPage> {
 
   @override
   Widget build(BuildContext context) {
+    final localeCode = Localizations.localeOf(context).toLanguageTag();
     List<Widget> currencyList = [];
     for (int index = 0; index < currencies.keys.length; index++) {
       String key = currencies.keys.toList()[index];
@@ -335,9 +325,7 @@ class _AddWalletPageState extends State<AddWalletPage> {
                 Row(
                   children: [
                     TextFont(
-                      text: currencies[key]?["CountryName"] ??
-                          currencies[key]?["Currency"] ??
-                          "",
+                      text: currencyListSubtitle(key, localeCode: localeCode),
                     ),
                   ],
                 ),
@@ -782,6 +770,7 @@ class _CorrectBalancePopupState extends State<CorrectBalancePopup> {
       outsideExtraWidget: widget.showAllEditDetails
           ? null
           : OutsideExtraWidgetIconButton(
+              tooltip: "transaction-details".tr(),
               iconData: appStateSettings["outlinedIcons"]
                   ? Icons.edit_outlined
                   : Icons.edit_rounded,
@@ -1099,7 +1088,8 @@ class _TransferBalancePopupState extends State<TransferBalancePopup> {
   String _walletChipLabel(AllWallets allWallets, TransactionWallet? wallet) {
     if (wallet == null) return "select-account".tr();
     final name = getWalletStringName(allWallets, wallet);
-    final code = normalizeTransferCurrency(wallet.currency)?.toUpperCase() ?? "";
+    final code =
+        normalizeTransferCurrency(wallet.currency)?.toUpperCase() ?? "";
     if (code.isEmpty || name.toUpperCase().contains(code)) return name;
     return name + "\n" + code;
   }
@@ -1367,6 +1357,7 @@ class _TransferBalancePopupState extends State<TransferBalancePopup> {
       outsideExtraWidget: widget.showAllEditDetails
           ? null
           : OutsideExtraWidgetIconButton(
+              tooltip: "transaction-details".tr(),
               iconData: null,
               customIconWidget: SelectedIconForIconButton(
                 iconData: appStateSettings["outlinedIcons"]
@@ -1417,35 +1408,43 @@ class _TransferBalancePopupState extends State<TransferBalancePopup> {
               }),
               Padding(
                 padding: const EdgeInsetsDirectional.symmetric(horizontal: 10),
-                child: Tappable(
-                  color: dynamicPastel(
-                    context,
-                    Theme.of(context)
-                        .colorScheme
-                        .secondaryContainer
-                        .withOpacity(0.5),
-                    inverse: true,
-                  ),
-                  borderRadius: 100,
-                  onTap: () {
-                    setState(() {
-                      isNegative = !isNegative;
-                      if (isNegative == true)
-                        enteredAmount = enteredAmount.abs() * -1;
-                      else
-                        enteredAmount = enteredAmount.abs();
-                    });
-                  },
-                  child: Padding(
-                    padding: const EdgeInsetsDirectional.all(8.0),
-                    child: AnimatedRotation(
-                      duration: Duration(milliseconds: 1200),
-                      turns: isNegative ? 0.5 : 1,
-                      curve: ElasticOutCurve(0.6),
-                      child: Icon(
-                        appStateSettings["outlinedIcons"]
-                            ? Icons.arrow_forward_outlined
-                            : Icons.arrow_forward_rounded,
+                child: Tooltip(
+                  message: "transfer-balance".tr(),
+                  excludeFromSemantics: true,
+                  child: Semantics(
+                    button: true,
+                    label: "transfer-balance".tr(),
+                    child: Tappable(
+                      color: dynamicPastel(
+                        context,
+                        Theme.of(context)
+                            .colorScheme
+                            .secondaryContainer
+                            .withOpacity(0.5),
+                        inverse: true,
+                      ),
+                      borderRadius: 100,
+                      onTap: () {
+                        setState(() {
+                          isNegative = !isNegative;
+                          if (isNegative == true)
+                            enteredAmount = enteredAmount.abs() * -1;
+                          else
+                            enteredAmount = enteredAmount.abs();
+                        });
+                      },
+                      child: Padding(
+                        padding: const EdgeInsetsDirectional.all(12.0),
+                        child: AnimatedRotation(
+                          duration: Duration(milliseconds: 1200),
+                          turns: isNegative ? 0.5 : 1,
+                          curve: ElasticOutCurve(0.6),
+                          child: Icon(
+                            appStateSettings["outlinedIcons"]
+                                ? Icons.arrow_forward_outlined
+                                : Icons.arrow_forward_rounded,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -1480,8 +1479,7 @@ class _TransferBalancePopupState extends State<TransferBalancePopup> {
                             List<TransactionWallet> duplicateCurrencyWallets =
                                 [];
 
-                            for (TransactionWallet wallet
-                                in allWallets.list) {
+                            for (TransactionWallet wallet in allWallets.list) {
                               if (!uniqueCurrencies
                                   .add(wallet.currency ?? "")) {
                                 duplicateCurrencyWallets.add(wallet);

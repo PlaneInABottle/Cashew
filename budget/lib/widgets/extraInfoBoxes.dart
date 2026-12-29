@@ -136,13 +136,15 @@ class ExtraInfoButton extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             mainAxisSize: MainAxisSize.min,
             children: [
-              ButtonIcon(
-                onTap: onTap,
-                icon: icon,
-                color: buttonIconColor,
-                iconColor: buttonIconColorIcon,
-                size: 38,
-                iconPadding: 18,
+              IgnorePointer(
+                child: ButtonIcon(
+                  onTap: () {},
+                  icon: icon,
+                  color: buttonIconColor,
+                  iconColor: buttonIconColorIcon,
+                  size: 38,
+                  iconPadding: 18,
+                ),
               ),
               SizedBox(width: 10),
               Flexible(

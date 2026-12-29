@@ -2,6 +2,7 @@ import 'package:budget/colors.dart';
 import 'package:budget/functions.dart';
 import 'package:budget/pages/exchangeRatesPage.dart';
 import 'package:budget/struct/currencyFunctions.dart';
+import 'package:budget/struct/currencyLocalization.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:budget/widgets/button.dart';
 import 'package:budget/widgets/noResults.dart';
@@ -80,20 +81,8 @@ class _CurrencyPickerState extends State<CurrencyPicker> {
     } else {
       Map<String, dynamic> outCurrencies = {};
       for (String key in currenciesJSON.keys) {
-        dynamic currency = currenciesJSON[key];
-        if ((currency["CountryName"] != null &&
-                currency["CountryName"]
-                    .toLowerCase()
-                    .contains(searchTerm.toLowerCase())) ||
-            (currency["Currency"] != null &&
-                currency["Currency"]
-                    .toLowerCase()
-                    .contains(searchTerm.toLowerCase())) ||
-            (currency["Code"] != null &&
-                currency["Code"]
-                    .toLowerCase()
-                    .contains(searchTerm.toLowerCase()))) {
-          outCurrencies[key] = currency;
+        if (currencyMatchesSearch(key, searchTerm)) {
+          outCurrencies[key] = currenciesJSON[key];
         }
       }
       setState(() {
@@ -281,6 +270,10 @@ class CurrencyItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final localeCode = Localizations.localeOf(context).toLanguageTag();
+    final extraName = customCurrency
+        ? ''
+        : currencyListSubtitle(currencyKey, localeCode: localeCode);
     return AnimatedSwitcher(
       duration: Duration(milliseconds: 500),
       child: Tappable(
@@ -345,20 +338,10 @@ class CurrencyItem extends StatelessWidget {
                     fontWeight: FontWeight.bold,
                     textAlign: TextAlign.center,
                   ),
-                  if (((currenciesJSON[currencyKey]?["CountryName"] == null ||
-                              currenciesJSON[currencyKey]?["CountryName"] ==
-                                  "") &&
-                          (currenciesJSON[currencyKey]?["Currency"] == null ||
-                              currenciesJSON[currencyKey]?["Currency"] ==
-                                  "")) ==
-                      false)
+                  if (extraName.isNotEmpty)
                     TextFont(
                       key: ValueKey("extraName"),
-                      text: currenciesJSON[currencyKey]?["CountryName"] ??
-                          (currenciesJSON[currencyKey]["Currency"])
-                              .toString()
-                              .capitalizeFirst ??
-                          "",
+                      text: extraName,
                       fontSize: 10,
                       maxLines: 2,
                       textAlign: TextAlign.center,

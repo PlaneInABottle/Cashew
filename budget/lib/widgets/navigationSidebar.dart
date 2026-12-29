@@ -180,6 +180,12 @@ class NavigationSidebarState extends State<NavigationSidebar> {
                                         : -0.5,
                                     curve: Curves.easeInOutCubicEmphasized,
                                     child: IconButton(
+                                      tooltip: appStateSettings[
+                                              "expandedNavigationSidebar"]
+                                          ? MaterialLocalizations.of(context)
+                                              .closeButtonTooltip
+                                          : MaterialLocalizations.of(context)
+                                              .openAppDrawerTooltip,
                                       padding: EdgeInsetsDirectional.all(15),
                                       onPressed: () {
                                         updateSettings(
@@ -626,76 +632,91 @@ class NavigationSidebarButton extends StatelessWidget {
             : Theme.of(context).colorScheme.secondary,
       ),
     );
+    final String accessibleLabel = label.capitalizeFirst;
+    void handleTap() {
+      if (popRoutes) {
+        // pop all routes without animation
+        navigatorKey.currentState!.pushAndRemoveUntil(
+            PageRouteBuilder(
+              pageBuilder: (context, animation1, animation2) => SizedBox(),
+              transitionDuration: Duration(seconds: 0),
+            ),
+            (route) => route.isFirst);
+        navigatorKey.currentState!.pop();
+      }
+      onTap();
+    }
+
     return Padding(
       padding:
           const EdgeInsetsDirectional.symmetric(horizontal: 5, vertical: 1),
-      child: AnimatedSwitcher(
-        duration: appStateSettings["appAnimations"] != AppAnimations.all.index
-            ? Duration.zero
-            : Duration(milliseconds: 250),
-        child: Tappable(
-          key: ValueKey(isSelected),
-          borderRadius: getPlatform() == PlatformOS.isIOS ? 10 : 50,
-          color: isSelected
-              ? Theme.of(context).colorScheme.secondaryContainer
-              : null,
-          onTap: () {
-            if (popRoutes) {
-              // pop all routes without animation
-              navigatorKey.currentState!.pushAndRemoveUntil(
-                  PageRouteBuilder(
-                    pageBuilder: (context, animation1, animation2) =>
-                        SizedBox(),
-                    transitionDuration: Duration(seconds: 0),
-                  ),
-                  (route) => route.isFirst);
-              navigatorKey.currentState!.pop();
-            }
-            onTap();
-          },
-          child: AnimatedSizeSwitcher(
-            sizeDuration:
-                appStateSettings["appAnimations"] != AppAnimations.all.index
-                    ? Duration.zero
-                    : Duration(milliseconds: 800),
-            switcherDuration:
+      child: Semantics(
+        container: true,
+        button: true,
+        selected: isSelected,
+        label: accessibleLabel,
+        onTap: handleTap,
+        excludeSemantics: true,
+        child: Tooltip(
+          message: accessibleLabel,
+          excludeFromSemantics: true,
+          child: AnimatedSwitcher(
+            duration:
                 appStateSettings["appAnimations"] != AppAnimations.all.index
                     ? Duration.zero
                     : Duration(milliseconds: 250),
-            child: appStateSettings["expandedNavigationSidebar"]
-                ? Padding(
-                    key:
-                        ValueKey(appStateSettings["expandedNavigationSidebar"]),
-                    padding: EdgeInsetsDirectional.symmetric(
-                      horizontal: 20,
-                      vertical: 13,
-                    ),
-                    child: Row(
-                      children: [
-                        iconWidget,
-                        SizedBox(width: 15),
-                        Expanded(
-                          child: TextFont(
-                            text: label.capitalizeFirst,
-                            fontSize: 16,
-                          ),
+            child: Tappable(
+              key: ValueKey(isSelected),
+              borderRadius: getPlatform() == PlatformOS.isIOS ? 10 : 50,
+              color: isSelected
+                  ? Theme.of(context).colorScheme.secondaryContainer
+                  : null,
+              onTap: handleTap,
+              child: AnimatedSizeSwitcher(
+                sizeDuration:
+                    appStateSettings["appAnimations"] != AppAnimations.all.index
+                        ? Duration.zero
+                        : Duration(milliseconds: 800),
+                switcherDuration:
+                    appStateSettings["appAnimations"] != AppAnimations.all.index
+                        ? Duration.zero
+                        : Duration(milliseconds: 250),
+                child: appStateSettings["expandedNavigationSidebar"]
+                    ? Padding(
+                        key: ValueKey(
+                            appStateSettings["expandedNavigationSidebar"]),
+                        padding: EdgeInsetsDirectional.symmetric(
+                          horizontal: 20,
+                          vertical: 13,
                         ),
-                        trailing,
-                      ],
-                    ),
-                  )
-                : Padding(
-                    key:
-                        ValueKey(appStateSettings["expandedNavigationSidebar"]),
-                    padding: EdgeInsetsDirectional.symmetric(
-                      horizontal: 0,
-                      vertical: 13,
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [iconWidget],
-                    ),
-                  ),
+                        child: Row(
+                          children: [
+                            iconWidget,
+                            SizedBox(width: 15),
+                            Expanded(
+                              child: TextFont(
+                                text: label.capitalizeFirst,
+                                fontSize: 16,
+                              ),
+                            ),
+                            trailing,
+                          ],
+                        ),
+                      )
+                    : Padding(
+                        key: ValueKey(
+                            appStateSettings["expandedNavigationSidebar"]),
+                        padding: EdgeInsetsDirectional.symmetric(
+                          horizontal: 0,
+                          vertical: 13,
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [iconWidget],
+                        ),
+                      ),
+              ),
+            ),
           ),
         ),
       ),

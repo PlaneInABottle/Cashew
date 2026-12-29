@@ -27,6 +27,7 @@ class _SpyFinanceDatabase extends FinanceDatabase {
   int transactionsCalls = 0;
   int earliestLatestCalls = 0;
   final List<SearchFilters?> searchFilterArgs = [];
+  final List<Map<String, dynamic>?> settingsArgs = [];
 
   @override
   Stream<double?> getTotalBeforeStartDateInTimeRangeFromCategories(
@@ -46,9 +47,11 @@ class _SpyFinanceDatabase extends FinanceDatabase {
     String cycleSettingsExtension = "",
     SearchFilters? searchFilters,
     DateTimeRange? forcedDateTimeRange,
+    Map<String, dynamic>? appStateSettingsPassed,
   }) {
     totalBeforeCalls++;
     searchFilterArgs.add(searchFilters);
+    settingsArgs.add(appStateSettingsPassed);
     return super.getTotalBeforeStartDateInTimeRangeFromCategories(
       start,
       categoryFks,
@@ -67,6 +70,7 @@ class _SpyFinanceDatabase extends FinanceDatabase {
       cycleSettingsExtension: cycleSettingsExtension,
       searchFilters: searchFilters,
       forcedDateTimeRange: forcedDateTimeRange,
+      appStateSettingsPassed: appStateSettingsPassed,
     );
   }
 

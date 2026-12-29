@@ -554,9 +554,7 @@ class OnBoardingPageBodyState extends State<OnBoardingPageBody> {
                   icon: MoreIcons.google,
                   isExpanded: false,
                 ),
-          !showCloudLogin
-              ? SizedBox.shrink()
-              : SizedBox(height: 8),
+          !showCloudLogin ? SizedBox.shrink() : SizedBox(height: 8),
           !showCloudLogin
               ? SizedBox.shrink()
               : Padding(
@@ -569,9 +567,7 @@ class OnBoardingPageBodyState extends State<OnBoardingPageBody> {
                     maxLines: 5,
                   ),
                 ),
-          !showCloudLogin
-              ? SizedBox.shrink()
-              : SizedBox(height: 35),
+          !showCloudLogin ? SizedBox.shrink() : SizedBox(height: 35),
           !showCloudLogin
               ? SizedBox.shrink()
               : LowKeyButton(
@@ -644,6 +640,7 @@ class OnBoardingPageBodyState extends State<OnBoardingPageBody> {
                           opacity: currentIndex <= 0 ? 0 : 1,
                           duration: Duration(milliseconds: 200),
                           child: ButtonIcon(
+                            tooltip: "go-back".tr(),
                             onTap: () {
                               previousOnBoardPage();
                             },
@@ -677,6 +674,7 @@ class OnBoardingPageBodyState extends State<OnBoardingPageBody> {
                                   : 1,
                           duration: Duration(milliseconds: 200),
                           child: ButtonIcon(
+                            tooltip: "continue".tr(),
                             onTap: () => nextOnBoardPage(),
                             icon: getPlatform() == PlatformOS.isIOS
                                 ? appStateSettings["outlinedIcons"]

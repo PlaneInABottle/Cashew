@@ -3,12 +3,14 @@ import 'package:budget/database/tables.dart';
 import 'package:budget/functions.dart';
 import 'package:budget/pages/addTransactionPage.dart';
 import 'package:budget/pages/subscriptionsPage.dart';
+import 'package:budget/struct/currencyFunctions.dart';
 import 'package:budget/struct/databaseGlobal.dart';
 import 'package:budget/struct/initializeNotifications.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:budget/struct/upcomingTransactionsFunctions.dart';
 import 'package:budget/widgets/animatedExpanded.dart';
 import 'package:budget/widgets/button.dart';
+import 'package:budget/widgets/currencyConvertedStreamBuilder.dart';
 import 'package:budget/widgets/dropdownSelect.dart';
 import 'package:budget/widgets/fab.dart';
 import 'package:budget/widgets/fadeIn.dart';
@@ -134,9 +136,11 @@ class UpcomingOverdueTransactionsState
                     },
                   )
                 : CenteredAmountAndNumTransactions(
-                    totalWithCountStream:
+                    streamKey:
+                        'UpcomingOverdue|${identityHashCode(database)}|$overdueTransactions|$searchValue',
+                    streamFactory: (snapshot) =>
                         database.watchTotalWithCountOfUpcomingOverdue(
-                      allWallets: Provider.of<AllWallets>(context),
+                      allWallets: snapshot.allWallets,
                       isOverdueTransactions: overdueTransactions,
                       searchString: searchValue,
                     ),
@@ -360,21 +364,135 @@ class DoubleTotalWithCountStreamBuilder extends StatelessWidget {
 
 class CenteredAmountAndNumTransactions extends StatelessWidget {
   const CenteredAmountAndNumTransactions({
-    required this.totalWithCountStream,
+    this.totalWithCountStream,
     this.totalWithCountStream2,
+    this.streamFactory,
+    this.streamKey,
     required this.textColor,
     this.getTextColor,
     this.getInitialText,
     this.showIncomeArrow = true,
     super.key,
-  });
+  }) : assert(totalWithCountStream != null || streamFactory != null);
 
-  final Stream<TotalWithCount?> totalWithCountStream;
+  final Stream<TotalWithCount?>? totalWithCountStream;
   final Stream<TotalWithCount?>? totalWithCountStream2;
+  final Stream<TotalWithCount?> Function(CurrencyConversionSnapshot snapshot)?
+      streamFactory;
+  final Object? streamKey;
   final Color textColor;
   final String? Function(double totalAmount)? getInitialText;
   final Color? Function(double totalAmount)? getTextColor;
   final bool showIncomeArrow;
+
+  Widget _buildContent(
+    BuildContext context,
+    TotalWithCount? data,
+    CurrencyConversionSnapshot snapshot,
+    bool hasData,
+  ) {
+    double totalSpent = data?.total ?? 0;
+    int totalCount = data?.count ?? 0;
+    return Column(
+      children: [
+        AnimatedSizeSwitcher(
+          child: getInitialText != null &&
+                  getInitialText!(totalSpent) != null
+              ? TextFont(
+                  key: ValueKey(getInitialText!(totalSpent) ?? ""),
+                  text: getInitialText!(totalSpent) ?? "",
+                  fontSize: 16,
+                  textColor: getColor(context, "textLight"),
+                )
+              : Container(
+                  key: ValueKey(2),
+                ),
+        ),
+        Tappable(
+          color: Colors.transparent,
+          borderRadius: 15,
+          onLongPress: () {
+            copyToClipboard(
+              convertToMoney(
+                snapshot.allWallets,
+                totalSpent.abs(),
+                finalNumber: totalSpent,
+                decimals: snapshot.decimals,
+                appStateSettingsPassed: snapshot.settings,
+              ),
+            );
+          },
+          child: Padding(
+            padding: const EdgeInsetsDirectional.all(10),
+            child: AmountWithColorAndArrow(
+              showIncomeArrow: showIncomeArrow,
+              totalSpent: totalSpent,
+              absoluteValueWhenNoArrow: true,
+              fontSize: 30,
+              iconSize: 30,
+              iconWidth: 20,
+              getTextColor: getTextColor,
+              textColor: textColor,
+              conversionSnapshot: snapshot,
+            ),
+          ),
+        ),
+        TextFont(
+          text: totalCount.toString() +
+              " " +
+              localizedCountLabel(
+                  context, totalCount, "transaction", "transactions",
+                  lowerCase: true),
+          fontSize: 16,
+          textColor: getColor(context, "textLight"),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStreamContent(BuildContext context) {
+    final Stream<TotalWithCount?> Function(CurrencyConversionSnapshot)?
+        factory = streamFactory;
+    if (factory != null) {
+      return ValueListenableBuilder<int>(
+        valueListenable: currencySettingsVersion,
+        builder: (context, _, __) {
+          final CurrencyConversionSnapshot snapshot =
+              CurrencyConversionSnapshot.capture(
+            Provider.of<AllWallets>(context, listen: true),
+          );
+          return CurrencyConvertedStreamBuilder<TotalWithCount?>(
+            snapshot: snapshot,
+            streamKey: streamKey,
+            streamFactory: factory,
+            builder: _buildContent,
+          );
+        },
+      );
+    }
+    final Stream<TotalWithCount?> primary = totalWithCountStream!;
+    final Stream<TotalWithCount?> combined = combineTotalWithCountStreams(
+      primary: primary,
+      secondary: totalWithCountStream2,
+    );
+    return ValueListenableBuilder<int>(
+      valueListenable: currencySettingsVersion,
+      builder: (context, _, __) {
+        final CurrencyConversionSnapshot snapshot =
+            CurrencyConversionSnapshot.capture(
+          Provider.of<AllWallets>(context, listen: true),
+        );
+        return CurrencyConvertedStreamBuilder<TotalWithCount?>(
+          snapshot: snapshot,
+          streamKey:
+              'legacy:${identityHashCode(primary)}:${identityHashCode(totalWithCountStream2)}',
+          streamFactory: (_) => combined,
+          rebindOnSnapshotChange: false,
+          builder: _buildContent,
+        );
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -383,66 +501,7 @@ class CenteredAmountAndNumTransactions extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         SizedBox(height: 10),
-        DoubleTotalWithCountStreamBuilder(
-          totalWithCountStream: totalWithCountStream,
-          totalWithCountStream2: totalWithCountStream2,
-          builder: (context, snapshot) {
-            double totalSpent = snapshot.data?.total ?? 0;
-            int totalCount = snapshot.data?.count ?? 0;
-            return Column(
-              children: [
-                AnimatedSizeSwitcher(
-                  child: getInitialText != null &&
-                          getInitialText!(totalSpent) != null
-                      ? TextFont(
-                          key: ValueKey(getInitialText!(totalSpent) ?? ""),
-                          text: getInitialText!(totalSpent) ?? "",
-                          fontSize: 16,
-                          textColor: getColor(context, "textLight"),
-                        )
-                      : Container(
-                          key: ValueKey(2),
-                        ),
-                ),
-                Tappable(
-                  color: Colors.transparent,
-                  borderRadius: 15,
-                  onLongPress: () {
-                    copyToClipboard(
-                      convertToMoney(
-                        Provider.of<AllWallets>(context, listen: false),
-                        totalSpent.abs(),
-                        finalNumber: totalSpent,
-                      ),
-                    );
-                  },
-                  child: Padding(
-                    padding: const EdgeInsetsDirectional.all(10),
-                    child: AmountWithColorAndArrow(
-                      showIncomeArrow: showIncomeArrow,
-                      totalSpent: totalSpent,
-                      absoluteValueWhenNoArrow: true,
-                      fontSize: 30,
-                      iconSize: 30,
-                      iconWidth: 20,
-                      getTextColor: getTextColor,
-                      textColor: textColor,
-                    ),
-                  ),
-                ),
-                TextFont(
-                  text: totalCount.toString() +
-                      " " +
-                      (totalCount == 1
-                          ? "transaction".tr().toLowerCase()
-                          : "transactions".tr().toLowerCase()),
-                  fontSize: 16,
-                  textColor: getColor(context, "textLight"),
-                ),
-              ],
-            );
-          },
-        ),
+        _buildStreamContent(context),
         SizedBox(height: 20),
       ],
     );

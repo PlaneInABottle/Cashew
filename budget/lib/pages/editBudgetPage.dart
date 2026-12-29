@@ -289,17 +289,10 @@ class _EditBudgetPageState extends State<EditBudgetPage> {
                                   //       )
                                   //     : SizedBox(),
                                   TextFont(
-                                    text: budget.periodLength == 1
-                                        ? nameRecurrence[budget.reoccurrence]
-                                            .toString()
-                                            .toLowerCase()
-                                            .tr()
-                                            .toLowerCase()
-                                        : namesRecurrence[budget.reoccurrence]
-                                            .toString()
-                                            .toLowerCase()
-                                            .tr()
-                                            .toLowerCase(),
+                                    text: recurrenceUnitLabel(
+                                        context,
+                                        budget.reoccurrence,
+                                        budget.periodLength),
                                     fontWeight: FontWeight.bold,
                                     fontSize: 16,
                                   ),
@@ -335,13 +328,12 @@ class _EditBudgetPageState extends State<EditBudgetPage> {
                                             textAlign: TextAlign.start,
                                             text: snapshot.data!.toString() +
                                                 " " +
-                                                (snapshot.data! == 1
-                                                    ? "transaction"
-                                                        .tr()
-                                                        .toLowerCase()
-                                                    : "transactions"
-                                                        .tr()
-                                                        .toLowerCase()),
+                                                localizedCountLabel(
+                                                    context,
+                                                    snapshot.data!,
+                                                    "transaction",
+                                                    "transactions",
+                                                    lowerCase: true),
                                             fontSize: 14,
                                             textColor:
                                                 getColor(context, "black")

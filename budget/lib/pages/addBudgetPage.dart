@@ -104,6 +104,20 @@ dynamic enumRecurrence = {
   BudgetReoccurence.yearly: "Yearly",
 };
 
+String recurrenceUnitLabel(
+    BuildContext context, dynamic recurrence, int periodLength) {
+  final String singularKey = nameRecurrence[recurrence]?.toString() ?? "";
+  final String pluralKey =
+      namesRecurrence[recurrence]?.toString() ?? singularKey;
+  return localizedCountLabel(
+    context,
+    periodLength,
+    singularKey,
+    pluralKey,
+    lowerCase: true,
+  );
+}
+
 class _AddBudgetPageState extends State<AddBudgetPage> {
   bool? canAddBudget;
   List<String>? selectedCategoryPks;
@@ -1723,11 +1737,8 @@ class _BudgetDetailsState extends State<BudgetDetails> {
                             fontWeight: FontWeight.bold,
                           ),
                     TappableTextEntry(
-                      title: selectedRecurrenceDisplay
-                          .toString()
-                          .toLowerCase()
-                          .tr()
-                          .toLowerCase(),
+                      title: recurrenceUnitLabel(
+                          context, selectedRecurrence, selectedPeriodLength),
                       placeholder: "",
                       onTap: () {
                         selectRecurrence(context);

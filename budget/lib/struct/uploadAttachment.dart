@@ -16,11 +16,8 @@ Future<String?> getPhotoAndUpload({required ImageSource source}) async {
   dynamic result = await openLoadingPopupTryCatch(() async {
     final ImagePicker picker = ImagePicker();
     final XFile? photo = await picker.pickImage(source: source);
-    if (photo == null) {
-      if (source == ImageSource.camera) throw ("no-photo-taken".tr());
-      if (source == ImageSource.gallery) throw ("no-file-selected".tr());
-      throw ("error-getting-photo");
-    }
+    // Cancelling the picker is not an error.
+    if (photo == null) return null;
 
     var fileBytes;
     late Stream<List<int>> mediaStream;
@@ -57,7 +54,8 @@ Future<String?> getPhotoAndUpload({required ImageSource source}) async {
 Future<String?> getFileAndUpload() async {
   dynamic result = await openLoadingPopupTryCatch(() async {
     FilePickerResult? result = await FilePicker.platform.pickFiles();
-    if (result == null) throw ("no-file-selected".tr());
+    // Cancelling the picker is not an error.
+    if (result == null) return null;
 
     Uint8List fileBytes;
 

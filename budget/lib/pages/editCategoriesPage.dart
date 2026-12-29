@@ -338,15 +338,14 @@ class _EditCategoriesPageState extends State<EditCategoriesPage> {
                                                     .numberTransactions
                                                     .toString() +
                                                 " " +
-                                                (categoryDetails
-                                                            .numberTransactions ==
-                                                        1
-                                                    ? "transaction"
-                                                        .tr()
-                                                        .toLowerCase()
-                                                    : "transactions"
-                                                        .tr()
-                                                        .toLowerCase()),
+                                                localizedCountLabel(
+                                                    context,
+                                                    categoryDetails
+                                                            .numberTransactions ??
+                                                        0,
+                                                    "transaction",
+                                                    "transactions",
+                                                    lowerCase: true),
                                             fontSize: 14,
                                             textColor:
                                                 getColor(context, "black")

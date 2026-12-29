@@ -185,6 +185,7 @@ class _DateRangePickerPopupState extends State<DateRangePickerPopup> {
           top: 0,
           end: 0,
           child: OutsideExtraWidgetIconButton(
+            tooltip: "date-range".tr(),
             iconData: appStateSettings["outlinedIcons"]
                 ? Icons.edit_calendar_outlined
                 : Icons.edit_calendar_rounded,

@@ -24,12 +24,21 @@ class TransactionEntryAmount extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final AllWallets allWallets = Provider.of<AllWallets>(context);
+    return ValueListenableBuilder<int>(
+      valueListenable: currencySettingsVersion,
+      builder: (context, _, __) => _buildConverted(context),
+    );
+  }
+
+  Widget _buildConverted(BuildContext context) {
+    final AllWallets allWallets = Provider.of<AllWallets>(context, listen: true);
+    final CurrencyConversionSnapshot conversion =
+        CurrencyConversionSnapshot.capture(allWallets);
     final TransactionWallet? transactionWallet =
         allWallets.indexedByPk[transaction.walletFk];
     final String locale = Localizations.localeOf(context).toLanguageTag();
     double count = transaction.amount.abs() *
-        (amountRatioToPrimaryCurrencyGivenPk(allWallets, transaction.walletFk));
+        conversion.amountRatioForWalletPk(transaction.walletFk);
     final String? foreignText = transaction.foreignAmount != null &&
             transaction.foreignCurrency != null
         ? convertForeignAmountToMoney(
@@ -61,6 +70,8 @@ class TransactionEntryAmount extends StatelessWidget {
               count: count,
               duration: Duration(milliseconds: 1000),
               initialCount: count,
+              decimals: conversion.decimals,
+              conversionKey: conversion.semanticKey,
               textBuilder: (number) {
                 return Row(
                   children: [
@@ -87,8 +98,11 @@ class TransactionEntryAmount extends StatelessWidget {
                               ? '≈ '
                               : '') +
                           convertToMoney(
-                            allWallets,
+                            conversion.allWallets,
                             number,
+                            currencyKey: conversion.selectedCurrency,
+                            decimals: conversion.decimals,
+                            appStateSettingsPassed: conversion.settings,
                             finalNumber: count,
                             localeOverride: locale,
                           ),

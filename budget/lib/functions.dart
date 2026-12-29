@@ -729,7 +729,8 @@ IconData getTransactionTypeIcon(TransactionSpecialType? selectedType) {
 }
 
 getTotalSubscriptions(AllWallets allWallets, SelectedSubscriptionsType type,
-    List<Transaction>? subscriptions) {
+    List<Transaction>? subscriptions,
+    {Map<String, dynamic>? appStateSettingsPassed}) {
   double total = 0;
   DateTime today = DateTime.now();
   if (subscriptions != null) {
@@ -737,7 +738,8 @@ getTotalSubscriptions(AllWallets allWallets, SelectedSubscriptionsType type,
       subscription = subscription.copyWith(
           amount: subscription.amount *
               (amountRatioToPrimaryCurrencyGivenPk(
-                      allWallets, subscription.walletFk) ??
+                      allWallets, subscription.walletFk,
+                      appStateSettingsPassed: appStateSettingsPassed) ??
                   0));
       if (subscription.type == TransactionSpecialType.upcoming) {
         total += subscription.amount;
@@ -836,6 +838,46 @@ String pluralString(bool condition, String string) {
     return string;
   else
     return string + "s";
+}
+
+String _countLabelLanguageCode(BuildContext context) {
+  final String? contextLanguageCode =
+      Localizations.maybeLocaleOf(context)?.languageCode;
+  if (contextLanguageCode != null && contextLanguageCode.isNotEmpty) {
+    return contextLanguageCode;
+  }
+  final String configuredLocale = appStateSettings["locale"]?.toString() ?? "";
+  if (configuredLocale.isNotEmpty && configuredLocale != "System") {
+    return configuredLocale.split(RegExp(r'[-_]')).first;
+  }
+  return Platform.localeName.split(RegExp(r'[-_]')).first;
+}
+
+String localizedCountKey(
+  BuildContext context,
+  int count,
+  String singularKey,
+  String pluralKey,
+) {
+  // Turkish nouns stay singular after a number (for example "3 gün").
+  final bool useSingular =
+      count == 1 || _countLabelLanguageCode(context) == "tr";
+  return useSingular ? singularKey : pluralKey;
+}
+
+bool isTurkishLocale(BuildContext context) =>
+    _countLabelLanguageCode(context) == "tr";
+
+String localizedCountLabel(
+  BuildContext context,
+  int count,
+  String singularKey,
+  String pluralKey, {
+  bool lowerCase = false,
+}) {
+  final String label =
+      localizedCountKey(context, count, singularKey, pluralKey).tr();
+  return lowerCase ? label.toLowerCase() : label;
 }
 
 // String? getOSInsideWeb() {

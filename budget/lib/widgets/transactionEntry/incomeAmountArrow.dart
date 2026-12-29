@@ -1,6 +1,7 @@
 import 'package:budget/colors.dart';
 import 'package:budget/database/tables.dart';
 import 'package:budget/functions.dart';
+import 'package:budget/struct/currencyFunctions.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:budget/widgets/animatedExpanded.dart';
 import 'package:budget/widgets/countNumber.dart';
@@ -69,6 +70,7 @@ class AmountWithColorAndArrow extends StatelessWidget {
     this.absoluteValueWhenNoArrow = false,
     this.customTextBuilder,
     this.currencyKey,
+    this.conversionSnapshot,
     super.key,
   });
   final bool showIncomeArrow;
@@ -87,6 +89,7 @@ class AmountWithColorAndArrow extends StatelessWidget {
   final bool absoluteValueWhenNoArrow;
   final Widget Function(double amount, Color textColor)? customTextBuilder;
   final String? currencyKey;
+  final CurrencyConversionSnapshot? conversionSnapshot;
 
   @override
   Widget build(BuildContext context) {
@@ -109,12 +112,15 @@ class AmountWithColorAndArrow extends StatelessWidget {
     Widget textBuilder(double number) {
       if (customTextBuilder != null)
         return customTextBuilder!(number, finalColor);
+      final CurrencyConversionSnapshot? snapshot = conversionSnapshot;
       return TextFont(
         text: convertToMoney(
-          Provider.of<AllWallets>(context),
+          snapshot?.allWallets ?? Provider.of<AllWallets>(context),
           number,
-          currencyKey: currencyKey,
+          currencyKey: currencyKey ?? snapshot?.selectedCurrency,
           finalNumber: finalNumber,
+          decimals: snapshot?.decimals,
+          appStateSettingsPassed: snapshot?.settings,
         ),
         fontSize: fontSize,
         textColor: finalColor,
@@ -145,6 +151,8 @@ class AmountWithColorAndArrow extends StatelessWidget {
                 count: finalNumber,
                 duration: countNumberDuration,
                 initialCount: (0),
+                decimals: conversionSnapshot?.decimals,
+                conversionKey: conversionSnapshot?.semanticKey,
                 textBuilder: (number) {
                   return textBuilder(number);
                 },

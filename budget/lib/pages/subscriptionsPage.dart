@@ -3,6 +3,7 @@ import 'package:budget/database/tables.dart';
 import 'package:budget/pages/addBudgetPage.dart';
 import 'package:budget/pages/addTransactionPage.dart';
 import 'package:budget/pages/upcomingOverdueTransactionsPage.dart';
+import 'package:budget/struct/currencyFunctions.dart';
 import 'package:budget/struct/databaseGlobal.dart';
 import 'package:budget/struct/initializeNotifications.dart';
 import 'package:budget/struct/upcomingTransactionsFunctions.dart';
@@ -224,9 +225,8 @@ class UpcomingTransactionDateHeader extends StatelessWidget {
                           text: " • " +
                               daysDifference.abs().toString() +
                               " " +
-                              (daysDifference.abs() == 1
-                                  ? "day".tr()
-                                  : "days".tr()) +
+                              localizedCountLabel(context, daysDifference.abs(),
+                                  "day", "days") +
                               (daysDifference > 0
                                   ? " " + "overdue".tr().toLowerCase()
                                   : ""),
@@ -258,17 +258,10 @@ class UpcomingTransactionDateHeader extends StatelessWidget {
                       TextFont(
                         text: transaction.periodLength.toString() +
                             " " +
-                            (transaction.periodLength == 1
-                                ? nameRecurrence[transaction.reoccurrence]
-                                    .toString()
-                                    .toLowerCase()
-                                    .tr()
-                                    .toLowerCase()
-                                : namesRecurrence[transaction.reoccurrence]
-                                    .toString()
-                                    .toLowerCase()
-                                    .tr()
-                                    .toLowerCase()),
+                            recurrenceUnitLabel(
+                                context,
+                                transaction.reoccurrence,
+                                transaction.periodLength ?? 0),
                         fontSize: 14,
                         textColor: dynamicPastel(
                             context, Theme.of(context).colorScheme.primary,
@@ -372,20 +365,32 @@ class TotalUpcomingHeaderPeriodSwitcher extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          StreamBuilder<List<Transaction>>(
-            stream: transactionListStream,
-            builder: (context, snapshot) {
-              double total = getTotalSubscriptions(
-                  Provider.of<AllWallets>(context),
-                  selectedType,
-                  snapshot.data);
-              return AmountWithColorAndArrow(
-                showIncomeArrow: true,
-                totalSpent: total,
-                fontSize: 30,
-                iconSize: 30,
-                iconWidth: 20,
-                textColor: getColor(context, "black"),
+          ValueListenableBuilder<int>(
+            valueListenable: currencySettingsVersion,
+            builder: (context, _, __) {
+              final CurrencyConversionSnapshot conversionSnapshot =
+                  CurrencyConversionSnapshot.capture(
+                Provider.of<AllWallets>(context, listen: true),
+              );
+              return StreamBuilder<List<Transaction>>(
+                stream: transactionListStream,
+                builder: (context, snapshot) {
+                  double total = getTotalSubscriptions(
+                    conversionSnapshot.allWallets,
+                    selectedType,
+                    snapshot.data,
+                    appStateSettingsPassed: conversionSnapshot.settings,
+                  );
+                  return AmountWithColorAndArrow(
+                    showIncomeArrow: true,
+                    totalSpent: total,
+                    fontSize: 30,
+                    iconSize: 30,
+                    iconWidth: 20,
+                    textColor: getColor(context, "black"),
+                    conversionSnapshot: conversionSnapshot,
+                  );
+                },
               );
             },
           ),

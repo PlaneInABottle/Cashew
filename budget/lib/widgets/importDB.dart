@@ -61,16 +61,8 @@ Future<DatabaseRestoreResult?> importDBFileFromDevice(
     _showImportFailure(context, DatabaseRestoreError.commitFailed);
     return null;
   }
-  if (result == null) {
-    openSnackbar(SnackbarMessage(
-      title: "error-importing".tr(),
-      description: "no-file-selected".tr(),
-      icon: appStateSettings["outlinedIcons"]
-          ? Icons.warning_outlined
-          : Icons.warning_rounded,
-    ));
-    return null;
-  }
+  // Cancelling the picker is not an import error.
+  if (result == null) return null;
   if (result.files.isEmpty) {
     _showImportFailure(context, DatabaseRestoreError.emptyFile);
     return null;

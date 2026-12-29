@@ -680,6 +680,10 @@ class _BudgetPageContentState extends State<_BudgetPageContent> {
                                         padding: const EdgeInsetsDirectional
                                             .symmetric(horizontal: 10),
                                         child: IconButtonScaled(
+                                          tooltip:
+                                              MaterialLocalizations.of(context)
+                                                  .previousPageTooltip,
+                                          minimumTapTargetSize: 48,
                                           iconData:
                                               appStateSettings["outlinedIcons"]
                                                   ? Icons.chevron_left_outlined
@@ -711,6 +715,10 @@ class _BudgetPageContentState extends State<_BudgetPageContent> {
                                         child: DisabledButton(
                                           disabled: dateForRangeIndex == 0,
                                           child: IconButtonScaled(
+                                            tooltip: MaterialLocalizations.of(
+                                                    context)
+                                                .nextPageTooltip,
+                                            minimumTapTargetSize: 48,
                                             iconData: appStateSettings[
                                                     "outlinedIcons"]
                                                 ? Icons.chevron_right_outlined
@@ -1364,9 +1372,13 @@ class _TotalSpentState extends State<TotalSpent> {
                     Container(
                       padding: const EdgeInsetsDirectional.only(bottom: 1.5),
                       child: TextFont(
-                        text: getBudgetSpentText(widget.budget.income) +
-                            convertToMoney(
-                                Provider.of<AllWallets>(context), budgetAmount),
+                        text: getBudgetDetailText(
+                          context,
+                          isIncome: widget.budget.income,
+                          overSpent: false,
+                          budgetAmountText: convertToMoney(
+                              Provider.of<AllWallets>(context), budgetAmount),
+                        ),
                         fontSize: 15,
                         textAlign: TextAlign.start,
                         textColor:
@@ -1406,9 +1418,13 @@ class _TotalSpentState extends State<TotalSpent> {
                     Container(
                       padding: const EdgeInsetsDirectional.only(bottom: 1.5),
                       child: TextFont(
-                        text: getBudgetOverSpentText(widget.budget.income) +
-                            convertToMoney(
-                                Provider.of<AllWallets>(context), budgetAmount),
+                        text: getBudgetDetailText(
+                          context,
+                          isIncome: widget.budget.income,
+                          overSpent: true,
+                          budgetAmountText: convertToMoney(
+                              Provider.of<AllWallets>(context), budgetAmount),
+                        ),
                         fontSize: 15,
                         textAlign: TextAlign.start,
                         textColor:
@@ -1445,6 +1461,30 @@ String getBudgetOverSpentText(bool isIncome) {
         ? " " + "saved-amount-of".tr() + " "
         : " " + "over-saved-amount-of".tr() + " ");
   }
+}
+
+String getBudgetDetailText(
+  BuildContext context, {
+  required bool isIncome,
+  required bool overSpent,
+  required String budgetAmountText,
+}) {
+  final bool showTotalSpent = appStateSettings["showTotalSpentForBudget"];
+  String key;
+  if (isIncome) {
+    key = overSpent
+        ? (showTotalSpent ? "saved-amount-of" : "over-saved-amount-of")
+        : (showTotalSpent ? "saved-amount-of" : "remaining-amount-of");
+  } else {
+    key = overSpent
+        ? (showTotalSpent ? "spent-amount-of" : "overspent-amount-of")
+        : (showTotalSpent ? "spent-amount-of" : "remaining-amount-of");
+  }
+  if (isTurkishLocale(context)) {
+    return " / " + budgetAmountText + " " + key.tr();
+  }
+  if (overSpent) return getBudgetOverSpentText(isIncome) + budgetAmountText;
+  return getBudgetSpentText(isIncome) + budgetAmountText;
 }
 
 int determineBudgetPolarity(Budget budget) {

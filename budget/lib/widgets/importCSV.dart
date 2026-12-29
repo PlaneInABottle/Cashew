@@ -33,7 +33,8 @@ import 'package:provider/provider.dart';
 import 'package:http/http.dart' as http;
 
 class ImportCSV extends StatefulWidget {
-  const ImportCSV({Key? key}) : super(key: key);
+  const ImportCSV({Key? key, this.localOnlyAndroidOverride}) : super(key: key);
+  final bool? localOnlyAndroidOverride;
 
   @override
   State<ImportCSV> createState() => _ImportCSVState();
@@ -58,22 +59,19 @@ class _ImportCSVState extends State<ImportCSV> {
         type: FileType.custom,
       );
 
-      if (result != null) {
-        String csvString;
-        if (kIsWeb) {
-          List<int> fileBytes = result.files.single.bytes!;
-          csvString = utf8.decode(fileBytes);
-        } else {
-          File file = File(result.files.single.path ?? "");
-          Uint8List fileBytes = await file.readAsBytes();
-          DecodingResult decoded = await CharsetDetector.autoDecode(fileBytes);
-          csvString = decoded.string;
-        }
-        // print(csvString);
-        return csvString;
+      if (result == null) return null;
+      String csvString;
+      if (kIsWeb) {
+        List<int> fileBytes = result.files.single.bytes!;
+        csvString = utf8.decode(fileBytes);
       } else {
-        throw "no-file-selected".tr();
+        File file = File(result.files.single.path ?? "");
+        Uint8List fileBytes = await file.readAsBytes();
+        DecodingResult decoded = await CharsetDetector.autoDecode(fileBytes);
+        csvString = decoded.string;
       }
+      // print(csvString);
+      return csvString;
     }, onError: (e) {
       print("Error opening CSV: " + e.toString());
       openPopup(
@@ -238,6 +236,7 @@ class _ImportCSVState extends State<ImportCSV> {
           hasPadding: false,
           outsideExtraWidget: appStateSettings["showFAQAndHelpLink"] == true
               ? OutsideExtraWidgetIconButton(
+                  tooltip: "help".tr(),
                   iconData: appStateSettings["outlinedIcons"]
                       ? Icons.live_help_outlined
                       : Icons.live_help_rounded,
@@ -479,7 +478,12 @@ class _ImportCSVState extends State<ImportCSV> {
                 (fileContents.length - firstEntryIndex - numberOfErrors)
                     .toString() +
                 " " +
-                "transactions".tr().toLowerCase() +
+                localizedCountLabel(
+                    context,
+                    fileContents.length - firstEntryIndex - numberOfErrors,
+                    "transaction",
+                    "transactions",
+                    lowerCase: true) +
                 "." +
                 (numberOfErrors > 0
                     ? (" " +
@@ -595,6 +599,8 @@ class _ImportCSVState extends State<ImportCSV> {
 
   @override
   Widget build(BuildContext context) {
+    final bool isLocalOnly =
+        widget.localOnlyAndroidOverride ?? localOnlyAndroid;
     return Column(
       children: [
         SettingsContainer(
@@ -628,31 +634,32 @@ class _ImportCSVState extends State<ImportCSV> {
             );
           }),
         ),
-        SettingsContainer(
-          onTap: () async {
-            await _enterGoogleSheetURL();
-          },
-          title: "import-google-sheet".tr(),
-          icon: appStateSettings["outlinedIcons"]
-              ? Icons.table_chart_outlined
-              : Icons.table_chart_rounded,
-          afterWidget: LowKeyButton(
+        if (!isLocalOnly)
+          SettingsContainer(
             onTap: () async {
-              getGoogleSheetTemplate(context);
+              await _enterGoogleSheetURL();
             },
-            extraWidget: Padding(
-              padding: const EdgeInsetsDirectional.only(start: 4),
-              child: Icon(
-                appStateSettings["outlinedIcons"]
-                    ? Icons.open_in_new_outlined
-                    : Icons.open_in_new_rounded,
-                size: 18,
-                color: getColor(context, "black").withOpacity(0.5),
+            title: "import-google-sheet".tr(),
+            icon: appStateSettings["outlinedIcons"]
+                ? Icons.table_chart_outlined
+                : Icons.table_chart_rounded,
+            afterWidget: LowKeyButton(
+              onTap: () async {
+                getGoogleSheetTemplate(context);
+              },
+              extraWidget: Padding(
+                padding: const EdgeInsetsDirectional.only(start: 4),
+                child: Icon(
+                  appStateSettings["outlinedIcons"]
+                      ? Icons.open_in_new_outlined
+                      : Icons.open_in_new_rounded,
+                  size: 18,
+                  color: getColor(context, "black").withOpacity(0.5),
+                ),
               ),
+              text: "template".tr(),
             ),
-            text: "template".tr(),
           ),
-        ),
       ],
     );
   }

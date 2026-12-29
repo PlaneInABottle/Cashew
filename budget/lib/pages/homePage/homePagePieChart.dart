@@ -12,6 +12,7 @@ import 'package:budget/struct/spendingSummaryHelper.dart';
 import 'package:budget/struct/pieChartSummaryStream.dart';
 import 'package:budget/widgets/animatedExpanded.dart';
 import 'package:budget/widgets/categoryEntry.dart';
+import 'package:budget/widgets/currencyConvertedStreamBuilder.dart';
 import 'package:budget/widgets/navigationFramework.dart';
 import 'package:budget/widgets/openPopup.dart';
 import 'package:budget/widgets/tappable.dart';
@@ -224,8 +225,6 @@ class _PieChartHomeAndCategorySummaryState
   bool showAllSubcategories = appStateSettings["showAllSubcategories"];
   FinanceDatabase? _pinnedWalletsDatabase;
   Stream<List<TransactionWallet>>? _pinnedWalletsStream;
-  PieChartSummaryStreamKey? _categoryStreamKey;
-  Stream<List<CategoryWithTotal>>? _categoryStream;
 
   @override
   void initState() {
@@ -281,30 +280,6 @@ class _PieChartHomeAndCategorySummaryState
     return _pinnedWalletsStream!;
   }
 
-  Stream<List<CategoryWithTotal>> _categoryWatchStream(
-    AllWallets allWallets,
-    List<String>? walletPks,
-  ) {
-    final SearchFilters searchFilters = SearchFilters(expenseIncome: [
-      if (appStateSettings["pieChartIncomeAndExpenseOnly"] == true)
-        (widget.isIncome == true ? ExpenseIncome.income : ExpenseIncome.expense)
-    ]);
-    final PieChartSummaryStreamKey key = PieChartSummaryStreamKey.build(
-      allWallets: allWallets,
-      walletPks: walletPks,
-      isIncome: widget.isIncome,
-      followCustomPeriodCycle: true,
-      cycleSettingsExtension: "PieChart",
-      forcedDateTimeRange: null,
-      searchFilters: searchFilters,
-    );
-    if (_categoryStream == null || _categoryStreamKey != key) {
-      _categoryStreamKey = key;
-      _categoryStream = key.createStream();
-    }
-    return _categoryStream!;
-  }
-
   void openPieChartSettings() async {
     await openPieChartHomePageBottomSheetSettings(context);
     homePageStateKey.currentState?.refreshState();
@@ -335,14 +310,38 @@ class _PieChartHomeAndCategorySummaryState
               (snapshot.data ?? []).map((item) => item.walletPk).toList();
           if (walletPks.length <= 0 ||
               appStateSettings["pieChartAllWallets"] == true) walletPks = null;
-          final AllWallets allWallets = Provider.of<AllWallets>(context);
-          return StreamBuilder<List<CategoryWithTotal>>(
-            stream: _categoryWatchStream(allWallets, walletPks),
-            builder: (context, snapshot) {
-              if (snapshot.hasData) {
+          return ValueListenableBuilder<int>(
+            valueListenable: currencySettingsVersion,
+            builder: (context, _, __) {
+              final AllWallets allWallets =
+                  Provider.of<AllWallets>(context, listen: true);
+              final SearchFilters searchFilters = SearchFilters(expenseIncome: [
+                if (appStateSettings["pieChartIncomeAndExpenseOnly"] == true)
+                  (widget.isIncome == true
+                      ? ExpenseIncome.income
+                      : ExpenseIncome.expense)
+              ]);
+              final PieChartSummaryStreamKey key =
+                  PieChartSummaryStreamKey.build(
+                allWallets: allWallets,
+                walletPks: walletPks,
+                isIncome: widget.isIncome,
+                followCustomPeriodCycle: true,
+                cycleSettingsExtension: "PieChart",
+                forcedDateTimeRange: null,
+                searchFilters: searchFilters,
+              );
+              return CurrencyConvertedStreamBuilder<List<CategoryWithTotal>>(
+                snapshot: key.conversionSnapshot,
+                streamKey: key,
+                streamFactory: (_) => key.createStream(),
+                builder: (context, data, dataSnapshot, hasData) {
+                  if (!hasData || data == null) {
+                    return SizedBox(height: 255);
+                  }
                 TotalSpentCategoriesSummary s =
                     watchTotalSpentInTimeRangeHelper(
-                  dataInput: snapshot.data ?? [],
+                  dataInput: data,
                   showAllSubcategories: showAllSubcategories,
                   multiplyTotalBy: 1,
                   absoluteTotal: true,
@@ -350,7 +349,7 @@ class _PieChartHomeAndCategorySummaryState
 
                 List<Widget> categoryEntries = [];
                 double totalSpentPercent = 45 / 360;
-                snapshot.data!.asMap().forEach(
+                data.asMap().forEach(
                   (index, category) {
                     if (selectedCategory?.categoryPk ==
                             category.category.categoryPk ||
@@ -358,6 +357,7 @@ class _PieChartHomeAndCategorySummaryState
                             category.category.categoryPk)
                       categoryEntries.add(
                         CategoryEntry(
+                          conversionSnapshot: dataSnapshot,
                           percentageOffset: totalSpentPercent,
                           getPercentageAfterText: (double categorySpent) {
                             return "of-total".tr().toLowerCase();
@@ -449,7 +449,7 @@ class _PieChartHomeAndCategorySummaryState
                             builder: (_, boxConstraints) {
                               bool showTopCategoriesLegend =
                                   boxConstraints.maxWidth > 320 &&
-                                      snapshot.data!.length > 0;
+                                      data.length > 0;
                               return Row(
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceEvenly,
@@ -462,7 +462,7 @@ class _PieChartHomeAndCategorySummaryState
                                         padding: EdgeInsetsDirectional.only(
                                             start: 12),
                                         child: TopCategoriesSpentLegend(
-                                          categoriesWithTotal: snapshot.data!
+                                          categoriesWithTotal: data
                                               .take(
                                                 boxConstraints.maxWidth < 420
                                                     ? 3
@@ -498,7 +498,7 @@ class _PieChartHomeAndCategorySummaryState
                                                 "lightDarkAccentHeavyLight"),
                                           ),
                                         ),
-                                        if (snapshot.data!.length <= 0)
+                                        if (data.length <= 0)
                                           Padding(
                                             padding:
                                                 const EdgeInsetsDirectional.all(
@@ -595,8 +595,9 @@ class _PieChartHomeAndCategorySummaryState
                           ),
                   ],
                 );
-              }
-              return SizedBox(height: 255);
+
+                },
+              );
             },
           );
         }

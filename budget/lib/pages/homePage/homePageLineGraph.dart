@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:budget/colors.dart';
 import 'package:budget/database/tables.dart';
 import 'package:budget/functions.dart';
@@ -6,7 +8,6 @@ import 'package:budget/pages/transactionFilters.dart';
 import 'package:budget/struct/currencyFunctions.dart';
 import 'package:budget/struct/databaseGlobal.dart';
 import 'package:budget/struct/settings.dart';
-import 'package:budget/widgets/globalLoadingProgress.dart';
 import 'package:budget/widgets/util/keepAliveClientMixin.dart';
 import 'package:budget/widgets/lineGraph.dart';
 import 'package:flutter/foundation.dart';
@@ -325,6 +326,43 @@ class _WalletSelectorSnapshot {
   int get hashCode => _key.hashCode;
 }
 
+bool _searchFiltersUseCurrency(_SearchFiltersSnapshot? filters) {
+  if (filters == null) return false;
+  return filters.queryFilters.amountRange != null;
+}
+
+Stream<T> _guardedStream<T>(Stream<T> source, bool Function() isCurrent) {
+  late StreamController<T> controller;
+  StreamSubscription<T>? subscription;
+  controller = StreamController<T>(
+    onListen: () {
+      if (!isCurrent()) return;
+      subscription = source.listen(
+        (T data) {
+          if (isCurrent()) controller.add(data);
+        },
+        onError: (Object error, StackTrace stackTrace) {
+          if (isCurrent()) controller.addError(error, stackTrace);
+        },
+        onDone: () {
+          if (isCurrent()) controller.close();
+        },
+      );
+    },
+    onCancel: () async {
+      await subscription?.cancel();
+      subscription = null;
+    },
+  );
+  return controller.stream;
+}
+
+bool _isFreshStreamSnapshot<T>(AsyncSnapshot<T> snapshot) {
+  return snapshot.hasData &&
+      (snapshot.connectionState == ConnectionState.active ||
+          snapshot.connectionState == ConnectionState.done);
+}
+
 class _PastSpendingGraphSnapshot {
   _PastSpendingGraphSnapshot({
     required this.databaseRef,
@@ -343,6 +381,8 @@ class _PastSpendingGraphSnapshot {
     required this.selectedWalletPk,
     required this.selectedWalletExists,
     required this.selectedWalletCurrency,
+    required this.selectedWalletDecimals,
+    required this.selectedWalletSymbol,
     required this.currencyRates,
     required this.showCumulativeSpending,
     required this.ignorePastAmountSpent,
@@ -366,13 +406,20 @@ class _PastSpendingGraphSnapshot {
   final Object? selectedWalletPk;
   final bool selectedWalletExists;
   final String? selectedWalletCurrency;
+  final int? selectedWalletDecimals;
+  final String? selectedWalletSymbol;
   final List<Object?> currencyRates;
   final bool showCumulativeSpending;
   final bool ignorePastAmountSpent;
   final DateTime nowDay;
   final Map<String, dynamic> pointsSettingsPassed;
 
-  late final List<Object?> _values = [
+  // Row queries only depend on real query inputs. The selected display wallet
+  // is a pure display choice and is omitted unless a filter is currency
+  // dependent. Exchange-rate/wallet conversion inputs remain part of the key
+  // so currency-rate changes still invalidate (and a currency-dependent filter
+  // such as amountRange also includes the selected display currency).
+  late final _GraphValueKey queryKey = _GraphValueKey([
     databaseRef,
     startDate,
     endDate,
@@ -380,27 +427,64 @@ class _PastSpendingGraphSnapshot {
     isIncome,
     followCustomPeriodCycle,
     cycleSettingsExtension,
+    cycleSettingsValues,
     forcedDateTimeRange,
     searchFilters,
-    allTimeUpToFirstTransaction,
-    cycleSettingsValues,
     walletSemanticValues,
-    selectedWalletPk,
+    currencyRates,
+    if (_searchFiltersUseCurrency(searchFilters))
+      [selectedWalletPk, selectedWalletCurrency],
+  ]);
+
+  late final _GraphValueKey baseCalcKey = _GraphValueKey([
+    queryKey,
+    ignorePastAmountSpent,
+    showCumulativeSpending,
+  ]);
+
+  late final _GraphValueKey totalKey = _GraphValueKey([
+    queryKey,
     selectedWalletExists,
     selectedWalletCurrency,
-    currencyRates,
-    showCumulativeSpending,
     ignorePastAmountSpent,
-    nowDay,
-  ];
-  late final _GraphValueKey _key = _GraphValueKey(_values);
+  ]);
+
+  late final _GraphValueKey pointsKey = _GraphValueKey([
+    totalKey,
+    showCumulativeSpending,
+  ]);
+
+  late final _GraphValueKey displayIdentity = _GraphValueKey([
+    selectedWalletExists,
+    selectedWalletCurrency,
+    selectedWalletDecimals,
+    selectedWalletSymbol,
+  ]);
+
+  late final _GraphValueKey chartIdentity = _GraphValueKey([
+    queryKey,
+    displayIdentity,
+  ]);
+}
+
+class _ScaledGraphPoints {
+  _ScaledGraphPoints({required this.points, required this.totalBefore});
+  final List<Pair> points;
+  final double totalBefore;
+}
+
+class _GraphGeometryPlaceholder extends StatelessWidget {
+  const _GraphGeometryPlaceholder({super.key});
 
   @override
-  bool operator ==(Object other) =>
-      other is _PastSpendingGraphSnapshot && _key == other._key;
-
-  @override
-  int get hashCode => _key.hashCode;
+  Widget build(BuildContext context) {
+    return ClipRect(
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12, top: 18, right: 7),
+        height: MediaQuery.sizeOf(context).width > 700 ? 300 : 175,
+      ),
+    );
+  }
 }
 
 class PastSpendingGraph extends StatefulWidget {
@@ -445,17 +529,35 @@ class _PastSpendingGraphState extends State<PastSpendingGraph> {
   Future<List<Pair>>? pointsFuture;
 
   _EarliestLatestSnapshot? _earliestSnapshot;
-  _PastSpendingGraphSnapshot? _graphSnapshot;
-  AsyncSnapshot<List<Transaction>>? _lastTransactionSnapshot;
-  double? _lastEffectiveTotal;
+  int _earliestGeneration = 0;
+  EarliestLatestDateTime? _earliestData;
+
+  _GraphValueKey? _queryKey;
+  _GraphValueKey? _totalKey;
+  _GraphValueKey? _lastPointsRequestKey;
+  double? _lastPointsRequestTotalBefore;
+  List<Transaction>? _lastPointsRequestTransactions;
+  int _queryGeneration = 0;
+  int _totalGeneration = 0;
+  int _pointsGeneration = 0;
+
+  List<Pair>? _shownPoints;
+  double? _shownTotalBefore;
+  _PastSpendingGraphSnapshot? _shownSnapshot;
+  bool _hasShownChart = false;
 
   void _resetGraphStreams() {
-    _graphSnapshot = null;
+    _queryKey = null;
+    _totalKey = null;
     totalBeforeStream = null;
     transactionsStream = null;
     pointsFuture = null;
-    _lastTransactionSnapshot = null;
-    _lastEffectiveTotal = null;
+    _lastPointsRequestKey = null;
+    _lastPointsRequestTotalBefore = null;
+    _lastPointsRequestTransactions = null;
+    _queryGeneration++;
+    _totalGeneration++;
+    _pointsGeneration++;
   }
 
   void _syncEarliestStream() {
@@ -468,8 +570,13 @@ class _PastSpendingGraphState extends State<PastSpendingGraph> {
     );
     if (_earliestSnapshot == snapshot && earliestLatestStream != null) return;
     _earliestSnapshot = snapshot;
-    earliestLatestStream = database.watchEarliestLatestTransactionDateTime(
-      searchFilters: filters?.queryFilters,
+    _earliestGeneration++;
+    final int generation = _earliestGeneration;
+    earliestLatestStream = _guardedStream(
+      database.watchEarliestLatestTransactionDateTime(
+        searchFilters: filters?.queryFilters,
+      ),
+      () => mounted && _earliestGeneration == generation,
     );
     _resetGraphStreams();
   }
@@ -537,6 +644,12 @@ class _PastSpendingGraphState extends State<PastSpendingGraph> {
     final TransactionWallet? selectedWallet =
         allWallets.indexedByPk[selectedWalletPk];
     final List<Object?> cycleSettingsValues = _cycleSettingsValues();
+    final String? selectedWalletSymbol = selectedWallet?.currency == null
+        ? ""
+        : getCurrencyString(
+            allWallets,
+            currencyKey: selectedWallet!.currency,
+          );
 
     return _PastSpendingGraphSnapshot(
       databaseRef: database,
@@ -555,6 +668,8 @@ class _PastSpendingGraphState extends State<PastSpendingGraph> {
       selectedWalletPk: selectedWalletPk,
       selectedWalletExists: selectedWallet != null,
       selectedWalletCurrency: selectedWallet?.currency,
+      selectedWalletDecimals: selectedWallet?.decimals,
+      selectedWalletSymbol: selectedWalletSymbol,
       currencyRates: _currencyRateValues(allWallets, selectedWalletPk),
       showCumulativeSpending:
           appStateSettings["showCumulativeSpending"] == true,
@@ -564,130 +679,304 @@ class _PastSpendingGraphState extends State<PastSpendingGraph> {
     );
   }
 
+  void _ensureStreams(_PastSpendingGraphSnapshot snapshot) {
+    if (_queryKey != snapshot.queryKey) {
+      _queryKey = snapshot.queryKey;
+      _queryGeneration++;
+      final int generation = _queryGeneration;
+      transactionsStream = _guardedStream(
+        database.getTransactionsInTimeRangeFromCategories(
+          snapshot.startDate,
+          snapshot.endDate,
+          null,
+          null,
+          true,
+          snapshot.isIncome,
+          null,
+          null,
+          walletPks: snapshot.walletPks,
+          followCustomPeriodCycle: snapshot.followCustomPeriodCycle,
+          cycleSettingsExtension: snapshot.cycleSettingsExtension,
+          searchFilters: snapshot.searchFilters?.queryFilters,
+          forcedDateTimeRange: snapshot.forcedDateTimeRange,
+        ),
+        () => mounted && _queryGeneration == generation,
+      );
+      pointsFuture = null;
+      _lastPointsRequestKey = null;
+      _lastPointsRequestTotalBefore = null;
+      _lastPointsRequestTransactions = null;
+      _pointsGeneration++;
+    }
+    if (_totalKey != snapshot.totalKey) {
+      _totalKey = snapshot.totalKey;
+      _totalGeneration++;
+      final int generation = _totalGeneration;
+      totalBeforeStream = _guardedStream(
+        database.getTotalBeforeStartDateInTimeRangeFromCategories(
+          snapshot.startDate,
+          [],
+          true,
+          true,
+          snapshot.isIncome,
+          null,
+          null,
+          walletPks: snapshot.walletPks,
+          allWallets: snapshot.allWallets,
+          followCustomPeriodCycle: snapshot.followCustomPeriodCycle,
+          cycleSettingsExtension: snapshot.cycleSettingsExtension,
+          searchFilters: snapshot.searchFilters?.queryFilters,
+          forcedDateTimeRange: snapshot.forcedDateTimeRange,
+          appStateSettingsPassed: snapshot.pointsSettingsPassed,
+        ),
+        () => mounted && _totalGeneration == generation,
+      );
+      pointsFuture = null;
+      _lastPointsRequestKey = null;
+      _lastPointsRequestTotalBefore = null;
+      _lastPointsRequestTransactions = null;
+      _pointsGeneration++;
+    }
+  }
+
+  double _currencyRateFor(
+    _PastSpendingGraphSnapshot snapshot,
+    String? currency,
+  ) {
+    if (currency == null) return 1.0;
+    return getCurrencyExchangeRate(
+      currency,
+      appStateSettingsPassed: snapshot.pointsSettingsPassed,
+    );
+  }
+
+  _ScaledGraphPoints? _scaleShownPointsIfPureCurrencyChange(
+    _PastSpendingGraphSnapshot snapshot,
+  ) {
+    final _PastSpendingGraphSnapshot? shownSnapshot = _shownSnapshot;
+    final List<Pair>? shownPoints = _shownPoints;
+    final double? shownTotal = _shownTotalBefore;
+    if (shownSnapshot == null || shownPoints == null || shownTotal == null) {
+      return null;
+    }
+    if (shownSnapshot.queryKey != snapshot.queryKey) return null;
+    if (shownSnapshot.baseCalcKey != snapshot.baseCalcKey) return null;
+    if (shownSnapshot.selectedWalletExists != snapshot.selectedWalletExists) {
+      if (shownSnapshot.selectedWalletExists || snapshot.selectedWalletExists) {
+        return null;
+      }
+    }
+    double factor = 1.0;
+    if (shownSnapshot.selectedWalletCurrency !=
+        snapshot.selectedWalletCurrency) {
+      if (!shownSnapshot.selectedWalletExists ||
+          !snapshot.selectedWalletExists) {
+        return null;
+      }
+      final double oldRate = _currencyRateFor(
+        shownSnapshot,
+        shownSnapshot.selectedWalletCurrency,
+      );
+      final double newRate = _currencyRateFor(
+        snapshot,
+        snapshot.selectedWalletCurrency,
+      );
+      if (!oldRate.isFinite ||
+          !newRate.isFinite ||
+          oldRate <= 0 ||
+          newRate <= 0) {
+        return null;
+      }
+      factor = newRate / oldRate;
+    }
+    final List<Pair> scaled = [
+      for (final Pair pair in shownPoints)
+        Pair(pair.x, pair.y * factor, dateTime: pair.dateTime),
+    ];
+    return _ScaledGraphPoints(
+      points: scaled,
+      totalBefore: shownTotal * factor,
+    );
+  }
+
+  Widget _wrapWithBuilder(BuildContext context, Widget child) {
+    return widget.builder != null ? widget.builder!(child) : child;
+  }
+
+  List<Pair> _placeholderPoints() {
+    return [Pair(0, 0), Pair(1, 0)];
+  }
+
+  Widget _buildChartWidget(
+    BuildContext context, {
+    required _PastSpendingGraphSnapshot snapshot,
+    required List<Pair> points,
+    required double totalBefore,
+    required bool visible,
+  }) {
+    final Widget chart = LineChartWrapper(
+      points: [points],
+      isCurved: true,
+      extraLeftPaddingIfSmall: widget.extraLeftPaddingIfSmall,
+      amountBefore: totalBefore,
+      endDate: snapshot.endDate,
+      dataIdentity: snapshot.chartIdentity,
+    );
+    final Widget content = Stack(
+      alignment: AlignmentDirectional.topStart,
+      children: [
+        Visibility(
+          key: const ValueKey('past-spending-graph-chart'),
+          visible: visible,
+          maintainState: true,
+          maintainAnimation: true,
+          maintainSize: true,
+          maintainSemantics: false,
+          child: chart,
+        ),
+        if (!visible)
+          const _GraphGeometryPlaceholder(
+            key: ValueKey('past-spending-graph-placeholder'),
+          ),
+      ],
+    );
+    return _wrapWithBuilder(context, content);
+  }
+
   Widget _buildLineChartStreams(
     BuildContext context,
     AllWallets allWallets, {
     DateTime? earliestTransactionDate,
     DateTime? latestTransactionDate,
+    bool suspended = false,
   }) {
     final _PastSpendingGraphSnapshot snapshot = _buildGraphSnapshot(
       allWallets,
       earliestTransactionDate: earliestTransactionDate,
       latestTransactionDate: latestTransactionDate,
     );
-    if (_graphSnapshot == null || _graphSnapshot != snapshot) {
-      _graphSnapshot = snapshot;
-      totalBeforeStream =
-          database.getTotalBeforeStartDateInTimeRangeFromCategories(
-        snapshot.startDate,
-        [],
-        true,
-        true,
-        snapshot.isIncome,
-        null,
-        null,
-        walletPks: snapshot.walletPks,
-        allWallets: snapshot.allWallets,
-        followCustomPeriodCycle: snapshot.followCustomPeriodCycle,
-        cycleSettingsExtension: snapshot.cycleSettingsExtension,
-        searchFilters: snapshot.searchFilters?.queryFilters,
-        forcedDateTimeRange: snapshot.forcedDateTimeRange,
-      );
-      transactionsStream = null;
-      pointsFuture = null;
-      _lastTransactionSnapshot = null;
-      _lastEffectiveTotal = null;
+    if (!suspended) {
+      _ensureStreams(snapshot);
     }
 
     return StreamBuilder<double?>(
-      key: ValueKey<Object>(snapshot),
       stream: totalBeforeStream,
       builder: (context, snapshotTotalSpentBefore) {
-        if (snapshotTotalSpentBefore.hasData) {
-          final double totalSpentBefore = snapshot.ignorePastAmountSpent
-              ? 0
-              : snapshotTotalSpentBefore.data!;
-          if (transactionsStream == null) {
-            transactionsStream =
-                database.getTransactionsInTimeRangeFromCategories(
-              snapshot.startDate,
-              snapshot.endDate,
-              null,
-              null,
-              true,
-              snapshot.isIncome,
-              null,
-              null,
-              walletPks: snapshot.walletPks,
-              followCustomPeriodCycle: snapshot.followCustomPeriodCycle,
-              cycleSettingsExtension: snapshot.cycleSettingsExtension,
-              searchFilters: snapshot.searchFilters?.queryFilters,
-              forcedDateTimeRange: snapshot.forcedDateTimeRange,
-            );
-            pointsFuture = null;
-            _lastTransactionSnapshot = null;
-            _lastEffectiveTotal = null;
-          }
-          return StreamBuilder<List<Transaction>>(
-            key: ValueKey<Object>(snapshot),
-            stream: transactionsStream,
-            builder: (context, transactionsSnapshot) {
-              if (transactionsSnapshot.hasData) {
-                final bool sameTransactionSnapshot =
-                    identical(transactionsSnapshot, _lastTransactionSnapshot);
-                if (pointsFuture == null ||
-                    !sameTransactionSnapshot ||
-                    _lastEffectiveTotal != totalSpentBefore) {
-                  _lastTransactionSnapshot = transactionsSnapshot;
-                  _lastEffectiveTotal = totalSpentBefore;
-                  final CalculatePointsParams params = CalculatePointsParams(
-                    transactions: transactionsSnapshot.data ?? [],
-                    customStartDate: snapshot.startDate,
-                    customEndDate: snapshot.endDate,
-                    totalSpentBefore: totalSpentBefore,
-                    isIncome: snapshot.isIncome,
-                    allWallets: snapshot.allWallets,
-                    showCumulativeSpending: snapshot.showCumulativeSpending,
-                    appStateSettingsPassed: snapshot.pointsSettingsPassed,
-                  );
-                  pointsFuture = calculatePointsForDisplay(
-                    params,
-                    allowSync: !snapshot.allTimeUpToFirstTransaction,
+        return StreamBuilder<List<Transaction>>(
+          stream: transactionsStream,
+          builder: (context, transactionsSnapshot) {
+            final bool totalFresh = !suspended &&
+                _isFreshStreamSnapshot(snapshotTotalSpentBefore) &&
+                snapshotTotalSpentBefore.data != null;
+            final bool transactionsFresh = !suspended &&
+                _isFreshStreamSnapshot(transactionsSnapshot) &&
+                transactionsSnapshot.data != null;
+            final double? totalBefore = totalFresh
+                ? (snapshot.ignorePastAmountSpent
+                    ? 0.0
+                    : snapshotTotalSpentBefore.data!)
+                : null;
+
+            if (totalFresh && transactionsFresh && totalBefore != null) {
+              final List<Transaction> transactions = transactionsSnapshot.data!;
+              final bool sameRequest =
+                  _lastPointsRequestKey == snapshot.pointsKey &&
+                      _lastPointsRequestTotalBefore == totalBefore &&
+                      identical(
+                        transactions,
+                        _lastPointsRequestTransactions,
+                      );
+              if (!sameRequest) {
+                _lastPointsRequestKey = snapshot.pointsKey;
+                _lastPointsRequestTotalBefore = totalBefore;
+                _lastPointsRequestTransactions = transactions;
+                final int requestId = ++_pointsGeneration;
+                final CalculatePointsParams params = CalculatePointsParams(
+                  transactions: transactions,
+                  customStartDate: snapshot.startDate,
+                  customEndDate: snapshot.endDate,
+                  totalSpentBefore: totalBefore,
+                  isIncome: snapshot.isIncome,
+                  allWallets: snapshot.allWallets,
+                  showCumulativeSpending: snapshot.showCumulativeSpending,
+                  appStateSettingsPassed: snapshot.pointsSettingsPassed,
+                );
+                pointsFuture = calculatePointsForDisplay(
+                  params,
+                  allowSync: !snapshot.allTimeUpToFirstTransaction,
+                ).then((List<Pair> points) {
+                  if (_pointsGeneration != requestId) {
+                    // Drop a completion superseded by a newer request. The
+                    // FutureBuilder also ignores stale futures by identity.
+                    return points;
+                  }
+                  return points;
+                });
+              }
+            }
+
+            return FutureBuilder<List<Pair>>(
+              future: pointsFuture,
+              builder: (context, snapshotPoints) {
+                final bool pointsReady = !suspended &&
+                    totalFresh &&
+                    transactionsFresh &&
+                    _lastPointsRequestKey == snapshot.pointsKey &&
+                    snapshotPoints.connectionState == ConnectionState.done &&
+                    snapshotPoints.hasData;
+                if (pointsReady) {
+                  final List<Pair> points =
+                      snapshotPoints.data ?? const <Pair>[];
+                  if (points.length <= 1 && widget.hideIfOnlyOneEntry == true) {
+                    return SizedBox.shrink();
+                  }
+                  final double shownTotal = totalBefore!;
+                  _shownPoints = points;
+                  _shownTotalBefore = shownTotal;
+                  _shownSnapshot = snapshot;
+                  _hasShownChart = true;
+                  return _buildChartWidget(
+                    context,
+                    snapshot: snapshot,
+                    points: points,
+                    totalBefore: shownTotal,
+                    visible: true,
                   );
                 }
-                return FutureBuilder<List<Pair>>(
-                  future: pointsFuture,
-                  builder: (context, snapshotPoints) {
-                    Widget lineChartWidget;
-                    if (snapshotPoints.hasData == false) {
-                      lineChartWidget = IndeterminateProgressBar();
-                    } else {
-                      List<Pair> points = snapshotPoints.data ?? [];
-                      if (points.length <= 1 &&
-                          widget.hideIfOnlyOneEntry == true) {
-                        return SizedBox.shrink();
-                      }
-                      lineChartWidget = LineChartWrapper(
-                        points: [points],
-                        isCurved: true,
-                        extraLeftPaddingIfSmall: widget.extraLeftPaddingIfSmall,
-                        amountBefore: totalSpentBefore,
-                        endDate: snapshot.endDate,
-                      );
-                    }
-                    if (widget.builder != null) {
-                      return widget.builder!(lineChartWidget);
-                    } else {
-                      return lineChartWidget;
-                    }
-                  },
+
+                if (!suspended) {
+                  final _ScaledGraphPoints? scaled =
+                      _scaleShownPointsIfPureCurrencyChange(snapshot);
+                  if (scaled != null) {
+                    return _buildChartWidget(
+                      context,
+                      snapshot: snapshot,
+                      points: scaled.points,
+                      totalBefore: scaled.totalBefore,
+                      visible: true,
+                    );
+                  }
+                }
+
+                if (_hasShownChart) {
+                  // Keep the chart mounted (preserving reveal state and fixed
+                  // geometry) but never expose stale points or stale units.
+                  return _buildChartWidget(
+                    context,
+                    snapshot: snapshot,
+                    points: _placeholderPoints(),
+                    totalBefore: 0,
+                    visible: false,
+                  );
+                }
+                return _wrapWithBuilder(
+                  context,
+                  const _GraphGeometryPlaceholder(),
                 );
-              }
-              return SizedBox.shrink();
-            },
-          );
-        }
-        return SizedBox.shrink();
+              },
+            );
+          },
+        );
       },
     );
   }
@@ -696,15 +985,30 @@ class _PastSpendingGraphState extends State<PastSpendingGraph> {
     if (widget.allTimeUpToFirstTransaction) {
       _syncEarliestStream();
       return StreamBuilder<EarliestLatestDateTime?>(
-        key: ValueKey<Object?>(_earliestSnapshot),
         stream: earliestLatestStream,
         builder: (context, snapshot) {
-          if (snapshot.hasData == false) return SizedBox.shrink();
+          final bool connected =
+              snapshot.connectionState == ConnectionState.active ||
+                  snapshot.connectionState == ConnectionState.done;
+          bool suspended = false;
+          if (connected) {
+            _earliestData = snapshot.data;
+            if (snapshot.data == null) {
+              return SizedBox.shrink();
+            }
+          } else {
+            if (_earliestData == null) {
+              return SizedBox.shrink();
+            }
+            suspended = true;
+          }
+          final EarliestLatestDateTime data = _earliestData!;
           return _buildLineChartStreams(
             context,
             allWallets,
-            earliestTransactionDate: snapshot.data?.earliest,
-            latestTransactionDate: snapshot.data?.latest,
+            earliestTransactionDate: data.earliest,
+            latestTransactionDate: data.latest,
+            suspended: suspended,
           );
         },
       );
@@ -712,6 +1016,8 @@ class _PastSpendingGraphState extends State<PastSpendingGraph> {
     if (_earliestSnapshot != null || earliestLatestStream != null) {
       _earliestSnapshot = null;
       earliestLatestStream = null;
+      _earliestGeneration++;
+      _earliestData = null;
       _resetGraphStreams();
     }
     return _buildLineChartStreams(context, allWallets);

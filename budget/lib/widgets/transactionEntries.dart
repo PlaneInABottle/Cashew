@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:budget/colors.dart';
 import 'package:budget/database/tables.dart';
 import 'package:budget/pages/transactionFilters.dart';
@@ -27,7 +29,6 @@ import 'package:implicitly_animated_reorderable_list/transitions.dart';
 import 'package:provider/provider.dart';
 import 'package:sliver_tools/sliver_tools.dart';
 import 'package:budget/struct/currencyFunctions.dart';
-import 'package:budget/struct/randomConstants.dart';
 import 'package:sticky_and_expandable_list/sticky_and_expandable_list.dart';
 import 'package:budget/widgets/openBottomSheet.dart';
 
@@ -37,6 +38,184 @@ enum TransactionEntriesRenderType {
   implicitlyAnimatedSlivers,
   nonSlivers,
   implicitlyAnimatedNonSlivers,
+}
+
+bool _entriesValueEquals(Object? a, Object? b) {
+  if (identical(a, b)) return true;
+  if (a is double && b is double) {
+    return a == b || (a.isNaN && b.isNaN);
+  }
+  if (a is DateTime && b is DateTime) {
+    return a.microsecondsSinceEpoch == b.microsecondsSinceEpoch &&
+        a.isUtc == b.isUtc;
+  }
+  if (a is DateTimeRange && b is DateTimeRange) {
+    return _entriesValueEquals(a.start, b.start) &&
+        _entriesValueEquals(a.end, b.end);
+  }
+  if (a is List && b is List) {
+    if (a.length != b.length) return false;
+    for (int i = 0; i < a.length; i++) {
+      if (!_entriesValueEquals(a[i], b[i])) return false;
+    }
+    return true;
+  }
+  if (a is FinanceDatabase || b is FinanceDatabase) return identical(a, b);
+  return a == b;
+}
+
+int _entriesValueHash(Object? value) {
+  if (value is double && value.isNaN) return double.nan.hashCode;
+  if (value is DateTime) {
+    return Object.hash(value.microsecondsSinceEpoch, value.isUtc);
+  }
+  if (value is DateTimeRange) {
+    return Object.hash(
+        _entriesValueHash(value.start), _entriesValueHash(value.end));
+  }
+  if (value is List) return Object.hashAll(value.map(_entriesValueHash));
+  return value.hashCode;
+}
+
+class _EntriesValueKey {
+  _EntriesValueKey(this.values);
+  final List<Object?> values;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _EntriesValueKey && _entriesValueEquals(values, other.values);
+
+  @override
+  int get hashCode => Object.hashAll(values.map(_entriesValueHash));
+}
+
+SearchFilters _cloneEntriesSearchFilters(SearchFilters filters) {
+  return SearchFilters(
+    walletPks: List<String>.of(filters.walletPks),
+    categoryPks: List<String>.of(filters.categoryPks),
+    subcategoryPks: filters.subcategoryPks == null
+        ? null
+        : List<String>.of(filters.subcategoryPks!),
+    budgetPks: List<String?>.of(filters.budgetPks),
+    excludedBudgetPks: List<String>.of(filters.excludedBudgetPks),
+    objectivePks: List<String?>.of(filters.objectivePks),
+    objectiveLoanPks: List<String?>.of(filters.objectiveLoanPks),
+    expenseIncome: List<ExpenseIncome>.of(filters.expenseIncome),
+    positiveCashFlow: filters.positiveCashFlow,
+    paidStatus: List<PaidStatus>.of(filters.paidStatus),
+    transactionTypes:
+        List<TransactionSpecialType?>.of(filters.transactionTypes),
+    budgetTransactionFilters:
+        List<BudgetTransactionFilters>.of(filters.budgetTransactionFilters),
+    methodAdded: List<MethodAdded?>.of(filters.methodAdded),
+    amountRange: filters.amountRange == null
+        ? null
+        : RangeValues(filters.amountRange!.start, filters.amountRange!.end),
+    dateTimeRange: filters.dateTimeRange == null
+        ? null
+        : DateTimeRange(
+            start: filters.dateTimeRange!.start,
+            end: filters.dateTimeRange!.end,
+          ),
+    searchQuery: filters.searchQuery,
+    titleContains: filters.titleContains,
+    noteContains: filters.noteContains,
+  );
+}
+
+class _EntriesFiltersSnapshot {
+  _EntriesFiltersSnapshot(SearchFilters filters)
+      : queryFilters = _cloneEntriesSearchFilters(filters),
+        values = [
+          List<String>.unmodifiable(filters.walletPks),
+          List<String>.unmodifiable(filters.categoryPks),
+          filters.subcategoryPks == null
+              ? null
+              : List<String>.unmodifiable(filters.subcategoryPks!),
+          List<String?>.unmodifiable(filters.budgetPks),
+          List<String>.unmodifiable(filters.excludedBudgetPks),
+          List<String?>.unmodifiable(filters.objectivePks),
+          List<String?>.unmodifiable(filters.objectiveLoanPks),
+          List<ExpenseIncome>.unmodifiable(filters.expenseIncome),
+          filters.positiveCashFlow,
+          List<PaidStatus>.unmodifiable(filters.paidStatus),
+          List<TransactionSpecialType?>.unmodifiable(filters.transactionTypes),
+          List<BudgetTransactionFilters>.unmodifiable(
+              filters.budgetTransactionFilters),
+          List<MethodAdded?>.unmodifiable(filters.methodAdded),
+          filters.amountRange?.start,
+          filters.amountRange?.end,
+          filters.dateTimeRange?.start,
+          filters.dateTimeRange?.end,
+          filters.searchQuery,
+          filters.titleContains,
+          filters.noteContains,
+        ];
+
+  final SearchFilters queryFilters;
+  final List<Object?> values;
+}
+
+bool _entriesFiltersUseCurrency(SearchFilters? filters) {
+  return filters?.amountRange != null;
+}
+
+Stream<T> _guardedEntriesStream<T>(
+  Stream<T> source,
+  bool Function() isCurrent,
+) {
+  late StreamController<T> controller;
+  StreamSubscription<T>? subscription;
+  controller = StreamController<T>(
+    onListen: () {
+      if (!isCurrent()) return;
+      subscription = source.listen(
+        (T data) {
+          if (isCurrent()) controller.add(data);
+        },
+        onError: (Object error, StackTrace stackTrace) {
+          if (isCurrent()) controller.addError(error, stackTrace);
+        },
+        onDone: () {
+          if (isCurrent()) controller.close();
+        },
+      );
+    },
+    onCancel: () async {
+      await subscription?.cancel();
+      subscription = null;
+    },
+  );
+  return controller.stream;
+}
+
+List<Object?> _walletConversionValues(AllWallets allWallets) {
+  final Object? selectedWalletPk = appStateSettings["selectedWalletPk"];
+  final List<TransactionWallet> wallets =
+      List<TransactionWallet>.of(allWallets.list)
+        ..sort((a, b) => a.walletPk.compareTo(b.walletPk));
+  final TransactionWallet? selectedWallet =
+      allWallets.indexedByPk[selectedWalletPk];
+  final Set<String> currencies = {};
+  for (final TransactionWallet wallet in wallets) {
+    if (wallet.currency != null) currencies.add(wallet.currency!);
+  }
+  if (selectedWallet?.currency != null) {
+    currencies.add(selectedWallet!.currency!);
+  }
+  final List<String> sortedCurrencies = currencies.toList()..sort();
+  return [
+    [
+      for (final TransactionWallet wallet in wallets)
+        [wallet.walletPk, wallet.currency],
+    ],
+    selectedWallet != null,
+    selectedWallet?.currency,
+    [
+      for (final String currency in sortedCurrencies)
+        [currency, getCurrencyExchangeRate(currency)],
+    ],
+  ];
 }
 
 class TransactionEntries extends StatefulWidget {
@@ -137,6 +316,81 @@ class _TransactionEntriesState extends State<TransactionEntries> {
               : false
           : true;
 
+  _EntriesValueKey? _listQueryKey;
+  Stream<List<TransactionWithCategory>>? _listStream;
+  int _listGeneration = 0;
+
+  _EntriesValueKey? _netQueryKey;
+  Stream<double?>? _netStream;
+  int _netGeneration = 0;
+  bool _hasBuiltList = false;
+
+  _EntriesValueKey _listKeyFor(
+    AllWallets allWallets,
+    _EntriesFiltersSnapshot? filtersSnapshot,
+  ) {
+    return _EntriesValueKey([
+      database,
+      widget.startDay,
+      widget.endDay,
+      widget.search,
+      widget.categoryFks == null
+          ? null
+          : List<String>.unmodifiable(widget.categoryFks!),
+      widget.categoryFksExclude == null
+          ? null
+          : List<String>.unmodifiable(widget.categoryFksExclude!),
+      List<String>.unmodifiable(widget.walletFks),
+      widget.budgetTransactionFilters == null
+          ? null
+          : List<BudgetTransactionFilters>.unmodifiable(
+              widget.budgetTransactionFilters!),
+      widget.memberTransactionFilters == null
+          ? null
+          : List<String>.unmodifiable(widget.memberTransactionFilters!),
+      widget.member,
+      widget.onlyShowTransactionsBelongingToBudgetPk,
+      filtersSnapshot?.values,
+      widget.limit,
+      widget.budget,
+      if (_entriesFiltersUseCurrency(widget.searchFilters))
+        ..._walletConversionValues(allWallets),
+    ]);
+  }
+
+  _EntriesValueKey _netKeyFor(
+    AllWallets allWallets,
+    _EntriesFiltersSnapshot? filtersSnapshot,
+    DateTime? computedEnd,
+  ) {
+    return _EntriesValueKey([
+      database,
+      _walletConversionValues(allWallets),
+      computedEnd,
+      widget.startDay,
+      widget.search,
+      widget.categoryFks == null
+          ? null
+          : List<String>.unmodifiable(widget.categoryFks!),
+      widget.categoryFksExclude == null
+          ? null
+          : List<String>.unmodifiable(widget.categoryFksExclude!),
+      List<String>.unmodifiable(widget.walletFks),
+      widget.budgetTransactionFilters == null
+          ? null
+          : List<BudgetTransactionFilters>.unmodifiable(
+              widget.budgetTransactionFilters!),
+      widget.memberTransactionFilters == null
+          ? null
+          : List<String>.unmodifiable(widget.memberTransactionFilters!),
+      widget.member,
+      widget.onlyShowTransactionsBelongingToBudgetPk,
+      filtersSnapshot?.values,
+      widget.limit,
+      widget.budget,
+    ]);
+  }
+
   Widget createTransactionEntry(
     List<TransactionWithCategory> transactionListForDay,
     TransactionWithCategory item,
@@ -193,6 +447,12 @@ class _TransactionEntriesState extends State<TransactionEntries> {
 
   void _retryTransactionLoad() {
     if (!mounted) return;
+    _listQueryKey = null;
+    _listStream = null;
+    _listGeneration++;
+    _netQueryKey = null;
+    _netStream = null;
+    _netGeneration++;
     setState(() {});
   }
 
@@ -235,37 +495,67 @@ class _TransactionEntriesState extends State<TransactionEntries> {
     );
   }
 
-  Widget transactionEntryListBuilder(double? initialNetValue) {
-    final Stream<List<TransactionWithCategory>> transactionStream;
-    try {
-      transactionStream = database.getTransactionCategoryWithDay(
-        widget.startDay,
-        widget.endDay,
-        search: widget.search,
-        categoryFks: widget.categoryFks,
-        categoryFksExclude: widget.categoryFksExclude,
-        walletFks: widget.walletFks,
-        budgetTransactionFilters: widget.budgetTransactionFilters,
-        memberTransactionFilters: widget.memberTransactionFilters,
-        member: widget.member,
-        onlyShowTransactionsBelongingToBudgetPk:
-            widget.onlyShowTransactionsBelongingToBudgetPk,
-        searchFilters: widget.searchFilters,
-        limit: widget.limit,
-        budget: widget.budget,
-      );
-    } catch (_) {
+  Widget transactionEntryListBuilder(
+      BuildContext context, double? initialNetValue) {
+    final AllWallets allWallets =
+        Provider.of<AllWallets>(context, listen: false);
+    final _EntriesFiltersSnapshot? filtersSnapshot =
+        widget.searchFilters == null
+            ? null
+            : _EntriesFiltersSnapshot(widget.searchFilters!);
+    final _EntriesValueKey listKey = _listKeyFor(allWallets, filtersSnapshot);
+    if (_listQueryKey != listKey) {
+      _listQueryKey = listKey;
+      _listGeneration++;
+      final int generation = _listGeneration;
+      try {
+        final Stream<List<TransactionWithCategory>> source =
+            database.getTransactionCategoryWithDay(
+          widget.startDay,
+          widget.endDay,
+          search: widget.search,
+          categoryFks: widget.categoryFks,
+          categoryFksExclude: widget.categoryFksExclude,
+          walletFks: widget.walletFks,
+          budgetTransactionFilters: widget.budgetTransactionFilters,
+          memberTransactionFilters: widget.memberTransactionFilters,
+          member: widget.member,
+          onlyShowTransactionsBelongingToBudgetPk:
+              widget.onlyShowTransactionsBelongingToBudgetPk,
+          searchFilters: filtersSnapshot?.queryFilters,
+          limit: widget.limit,
+          budget: widget.budget,
+        );
+        _listStream = _guardedEntriesStream(
+          source,
+          () => mounted && _listGeneration == generation,
+        );
+      } catch (_) {
+        _listQueryKey = null;
+        _listStream = null;
+        _clearSelectableTransactionIds();
+        return _wrapForRenderType(_buildLoadError());
+      }
+    }
+    final Stream<List<TransactionWithCategory>>? transactionStream =
+        _listStream;
+    if (transactionStream == null) {
       _clearSelectableTransactionIds();
       return _wrapForRenderType(_buildLoadError());
     }
     return StreamBuilder<List<TransactionWithCategory>>(
       stream: transactionStream,
       builder: (context, snapshot) {
-        if (snapshot.hasError) {
+        final bool current =
+            snapshot.connectionState == ConnectionState.active ||
+                snapshot.connectionState == ConnectionState.done;
+        if (snapshot.hasError && current) {
           _clearSelectableTransactionIds();
           return _wrapForRenderType(_buildLoadError());
         }
-        if (snapshot.data != null && snapshot.hasData) {
+        final bool fresh = current && snapshot.hasData && snapshot.data != null;
+        if (fresh) {
+          _hasBuiltList = true;
           List<TransactionWithCategory> data = snapshot.data ?? [];
           int totalNumberTransactionsAll = data.length;
           if (loadAll == false)
@@ -442,9 +732,8 @@ class _TransactionEntriesState extends State<TransactionEntries> {
                                 : " • " +
                                     (daysDifference * -1).toString() +
                                     " " +
-                                    (daysDifference * -1 == 1
-                                        ? "day".tr()
-                                        : "days".tr()),
+                                    localizedCountLabel(context,
+                                        daysDifference * -1, "day", "days"),
                             info:
                                 appStateSettings["netSpendingDayTotal"] == true
                                     ? convertToMoney(
@@ -596,9 +885,12 @@ class _TransactionEntriesState extends State<TransactionEntries> {
                             "\n" +
                             totalNumberTransactions.toString() +
                             " " +
-                            (totalNumberTransactions == 1
-                                ? "transaction".tr().toLowerCase()
-                                : "transactions".tr().toLowerCase()),
+                            localizedCountLabel(
+                                context,
+                                totalNumberTransactions,
+                                "transaction",
+                                "transactions",
+                                lowerCase: true),
                         fontSize: 13,
                         textAlign: TextAlign.center,
                         textColor: getColor(context, "textLight"),
@@ -737,9 +1029,9 @@ class _TransactionEntriesState extends State<TransactionEntries> {
         } else {
           Widget ghostTransactions = Column(
             children: [
-              for (int i = 0; i < 5 + random.nextInt(5); i++)
+              for (int i = 0; i < 5; i++)
                 GhostTransactions(
-                  i: random.nextInt(100),
+                  i: i,
                   useHorizontalPaddingConstrained:
                       widget.useHorizontalPaddingConstrained,
                 ),
@@ -766,36 +1058,59 @@ class _TransactionEntriesState extends State<TransactionEntries> {
   @override
   Widget build(BuildContext context) {
     if (appStateSettings["netSpendingDayTotal"] == false)
-      return transactionEntryListBuilder(null);
-    final Stream<double?> netTotalStream;
-    try {
-      netTotalStream =
-          database.watchTotalNetBeforeStartDateTransactionCategoryWithDay(
-        end: widget.endDay == null &&
-                widget.searchFilters?.dateTimeRange?.end == null
+      return transactionEntryListBuilder(context, null);
+    final AllWallets allWallets = Provider.of<AllWallets>(context);
+    final DateTime? computedEnd = widget.endDay == null &&
+            widget.searchFilters?.dateTimeRange?.end == null
+        ? null
+        : (widget.endDay ??
+                widget.searchFilters?.dateTimeRange?.end ??
+                DateTime.now())
+            //Add one because want the total from the start of the next day because we get everything BEFORE this date,
+            // Only add one if not a budget! because a different query is used if it is a budget
+            .justDay(dayOffset: widget.budget == null ? 1 : 0);
+    final _EntriesFiltersSnapshot? filtersSnapshot =
+        widget.searchFilters == null
             ? null
-            : (widget.endDay ??
-                    widget.searchFilters?.dateTimeRange?.end ??
-                    DateTime.now())
-                //Add one because want the total from the start of the next day because we get everything BEFORE this date,
-                // Only add one if not a budget! because a different query is used if it is a budget
-                .justDay(dayOffset: widget.budget == null ? 1 : 0),
-        start: widget.startDay,
-        allWallets: Provider.of<AllWallets>(context),
-        search: widget.search,
-        categoryFks: widget.categoryFks,
-        categoryFksExclude: widget.categoryFksExclude,
-        walletFks: widget.walletFks,
-        budgetTransactionFilters: widget.budgetTransactionFilters,
-        memberTransactionFilters: widget.memberTransactionFilters,
-        member: widget.member,
-        onlyShowTransactionsBelongingToBudgetPk:
-            widget.onlyShowTransactionsBelongingToBudgetPk,
-        searchFilters: widget.searchFilters,
-        limit: widget.limit,
-        budget: widget.budget,
-      );
-    } catch (_) {
+            : _EntriesFiltersSnapshot(widget.searchFilters!);
+    final _EntriesValueKey netKey =
+        _netKeyFor(allWallets, filtersSnapshot, computedEnd);
+    if (_netQueryKey != netKey) {
+      _netQueryKey = netKey;
+      _netGeneration++;
+      final int generation = _netGeneration;
+      try {
+        final Stream<double?> source =
+            database.watchTotalNetBeforeStartDateTransactionCategoryWithDay(
+          end: computedEnd,
+          start: widget.startDay,
+          allWallets: allWallets,
+          search: widget.search,
+          categoryFks: widget.categoryFks,
+          categoryFksExclude: widget.categoryFksExclude,
+          walletFks: widget.walletFks,
+          budgetTransactionFilters: widget.budgetTransactionFilters,
+          memberTransactionFilters: widget.memberTransactionFilters,
+          member: widget.member,
+          onlyShowTransactionsBelongingToBudgetPk:
+              widget.onlyShowTransactionsBelongingToBudgetPk,
+          searchFilters: filtersSnapshot?.queryFilters,
+          limit: widget.limit,
+          budget: widget.budget,
+        );
+        _netStream = _guardedEntriesStream(
+          source,
+          () => mounted && _netGeneration == generation,
+        );
+      } catch (_) {
+        _netQueryKey = null;
+        _netStream = null;
+        _clearSelectableTransactionIds();
+        return _wrapForRenderType(_buildLoadError());
+      }
+    }
+    final Stream<double?>? netTotalStream = _netStream;
+    if (netTotalStream == null) {
       _clearSelectableTransactionIds();
       return _wrapForRenderType(_buildLoadError());
     }
@@ -806,14 +1121,22 @@ class _TransactionEntriesState extends State<TransactionEntries> {
       // Ideally we refactor all the queries so they only rely on the search filters!
       stream: netTotalStream,
       builder: (context, snapshotNetTotal) {
-        if (snapshotNetTotal.hasError) {
+        final bool current =
+            snapshotNetTotal.connectionState == ConnectionState.active ||
+                snapshotNetTotal.connectionState == ConnectionState.done;
+        if (snapshotNetTotal.hasError && current) {
           _clearSelectableTransactionIds();
           return _wrapForRenderType(_buildLoadError());
         }
-        if (snapshotNetTotal.hasData == false) {
+        if (!current || snapshotNetTotal.hasData == false) {
+          if (_hasBuiltList) {
+            // Keep the already-built list stable while only the net total is
+            // refreshing; a stale total must not be paired with a new unit.
+            return transactionEntryListBuilder(context, null);
+          }
           return _wrapForRenderType(const SizedBox.shrink());
         }
-        return transactionEntryListBuilder(snapshotNetTotal.data);
+        return transactionEntryListBuilder(context, snapshotNetTotal.data);
       },
     );
   }

@@ -1407,11 +1407,8 @@ class _AddTransactionPageState extends State<AddTransactionPage>
                                 ),
                                 TappableTextEntry(
                                   addTappableBackground: true,
-                                  title: selectedRecurrenceDisplay
-                                      .toString()
-                                      .toLowerCase()
-                                      .tr()
-                                      .toLowerCase(),
+                                  title: recurrenceUnitLabel(context,
+                                      selectedRecurrence, selectedPeriodLength),
                                   placeholder: "",
                                   onTap: () {
                                     selectRecurrence(
@@ -2417,12 +2414,14 @@ class SelectedWalletButton extends StatelessWidget {
             const EdgeInsetsDirectional.symmetric(horizontal: 20, vertical: 6),
         child: Row(
           children: [
-            ButtonIcon(
-              onTap: onTap,
-              icon: appStateSettings["outlinedIcons"]
-                  ? Icons.account_balance_wallet_outlined
-                  : Icons.account_balance_wallet_rounded,
-              size: 41,
+            IgnorePointer(
+              child: ButtonIcon(
+                onTap: () {},
+                icon: appStateSettings["outlinedIcons"]
+                    ? Icons.account_balance_wallet_outlined
+                    : Icons.account_balance_wallet_rounded,
+                size: 41,
+              ),
             ),
             SizedBox(width: 15),
             Expanded(
@@ -2696,6 +2695,7 @@ class _SelectTitleState extends State<SelectTitle> {
       outsideExtraWidget: customDateTimeSelected
           ? null
           : OutsideExtraWidgetIconButton(
+              tooltip: "change-date".tr(),
               iconData: appStateSettings["outlinedIcons"]
                   ? Icons.calendar_month_outlined
                   : Icons.calendar_month_rounded,
@@ -3688,9 +3688,9 @@ Future deleteTransactionsPopup(
     title: "delete-selected-transactions".tr(),
     subtitle: transactionPks.length.toString() +
         " " +
-        (transactionPks.length == 1
-            ? "transaction".tr().toLowerCase()
-            : "transactions".tr().toLowerCase()),
+        localizedCountLabel(
+            context, transactionPks.length, "transaction", "transactions",
+            lowerCase: true),
   );
   if (action == DeletePopupAction.Delete) {
     if (routesToPopAfterDelete == RoutesToPopAfterDelete.All) {
@@ -3706,9 +3706,9 @@ Future deleteTransactionsPopup(
           icon: Icons.delete,
           description: transactionPks.length.toString() +
               " " +
-              (transactionPks.length == 1
-                  ? "transaction".tr().toLowerCase()
-                  : "transactions".tr().toLowerCase()),
+              localizedCountLabel(
+                  context, transactionPks.length, "transaction", "transactions",
+                  lowerCase: true),
         ),
       );
     });

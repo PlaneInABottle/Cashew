@@ -1,8 +1,8 @@
 import 'package:budget/colors.dart';
-import 'package:budget/database/tables.dart';
 import 'package:budget/pages/aboutPage.dart';
 import 'package:budget/pages/addTransactionPage.dart';
 import 'package:budget/struct/currencyFunctions.dart';
+import 'package:budget/struct/currencyLocalization.dart';
 import 'package:budget/widgets/button.dart';
 import 'package:budget/widgets/fadeIn.dart';
 import 'package:budget/widgets/framework/popupFramework.dart';
@@ -18,7 +18,6 @@ import 'package:budget/widgets/textWidgets.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:budget/main.dart';
-import 'package:provider/provider.dart';
 import 'package:budget/functions.dart';
 import 'package:budget/struct/settings.dart';
 
@@ -69,15 +68,19 @@ class _ExchangeRatesState extends State<ExchangeRates> {
 
   @override
   Widget build(BuildContext context) {
+    final localeCode = Localizations.localeOf(context).toLanguageTag();
     Map<dynamic, dynamic> currencyExchange = {};
     List<dynamic> customCurrencies = appStateSettings["customCurrencies"];
     for (String key in customCurrencies) {
       currencyExchange[key] = null;
     }
-    currencyExchange.addAll(appStateSettings["cachedCurrencyExchange"]);
+    final cachedCurrencyExchange = appStateSettings["cachedCurrencyExchange"];
+    if (cachedCurrencyExchange is Map) {
+      currencyExchange.addAll(cachedCurrencyExchange);
+    }
     if (currencyExchange.keys.length <= 0) {
       for (String key in currenciesJSON.keys) {
-        currencyExchange[key] = 1;
+        currencyExchange[key] = null;
       }
     }
 
@@ -91,22 +94,11 @@ class _ExchangeRatesState extends State<ExchangeRates> {
     //   }
     // }
     Map<dynamic, dynamic> currencyExchangeFiltered = {};
-    if (searchCurrenciesText == "") {
+    if (searchCurrenciesText.trim() == "") {
       currencyExchangeFiltered = currencyExchange;
     } else {
       for (String key in currencyExchange.keys) {
-        String? currencyCountry = currenciesJSON[key]?["CountryName"];
-        String? currencyName = currenciesJSON[key]?["Currency"];
-        if ((searchCurrenciesText.trim() == "" ||
-            key.toLowerCase().contains(searchCurrenciesText.toLowerCase()) ||
-            (currencyCountry != null &&
-                currencyCountry
-                    .toLowerCase()
-                    .contains(searchCurrenciesText.toLowerCase())) ||
-            (currencyName != null &&
-                currencyName
-                    .toLowerCase()
-                    .contains(searchCurrenciesText.toLowerCase())))) {
+        if (currencyMatchesSearch(key, searchCurrenciesText)) {
           currencyExchangeFiltered[key] = currencyExchange[key];
         }
       }
@@ -219,26 +211,7 @@ class _ExchangeRatesState extends State<ExchangeRates> {
             ),
           ),
         ),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsetsDirectional.only(top: 7),
-            child: Padding(
-              padding: const EdgeInsetsDirectional.symmetric(
-                  horizontal: 17, vertical: 5),
-              child: TextFont(
-                text: "1 " +
-                    currentCurrencyCode(Provider.of<AllWallets>(context)
-                            .indexedByPk[appStateSettings["selectedWalletPk"]]!
-                            .currency)
-                        .toString()
-                        .allCaps,
-                maxLines: 2,
-                fontSize: 27,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-        ),
+        const SliverToBoxAdapter(child: SizedBox(height: 7)),
         currencyExchangeFiltered.keys.length == 0
             ? SliverToBoxAdapter(
                 child: NoResults(message: "no-currencies-found".tr()),
@@ -250,14 +223,32 @@ class _ExchangeRatesState extends State<ExchangeRates> {
                         .toList()[index]
                         .toString();
                     bool isCustomCurrency = customCurrencies.contains(key);
-                    bool isUnsetCustomCurrency = isCustomCurrency &&
-                        appStateSettings["customCurrencyAmounts"]?[key] == null;
-                    String calculatedExchangeRateString = isUnsetCustomCurrency
-                        ? "1"
-                        : (1 /
-                                ((amountRatioToPrimaryCurrency(
-                                    Provider.of<AllWallets>(context), key))))
-                            .toStringAsFixed(14);
+                    final double? displayedRate =
+                        displayedExchangeRateFor(key, appStateSettings);
+                    final String rateText = displayedRate == null
+                        ? "fx-no-rate".tr()
+                        : formatExchangeRateValue(
+                            displayedRate,
+                            localeCode: localeCode,
+                          );
+                    final baseTextStyle = TextStyle(
+                      color: getColor(context, "black"),
+                      fontFamily: appStateSettings["font"],
+                      fontFamilyFallback: const ['Inter'],
+                      fontSize: 16,
+                    );
+                    final boldTextStyle = baseTextStyle.copyWith(
+                      fontWeight: FontWeight.bold,
+                    );
+                    final localizedName = localizedCurrencyName(
+                      key,
+                      localeCode: localeCode,
+                    );
+                    final codeLabel = key.allCaps +
+                        (isTurkishLocaleCode(localeCode) &&
+                                localizedName.isNotEmpty
+                            ? " · $localizedName"
+                            : "");
                     return ScaledAnimatedSwitcher(
                       keyToWatch: (appStateSettings["customCurrencyAmounts"]
                               ?[key])
@@ -298,34 +289,32 @@ class _ExchangeRatesState extends State<ExchangeRates> {
                                     Expanded(
                                       child: TextFont(
                                         text: "",
-                                        maxLines: 3,
-                                        richTextSpan: [
-                                          TextSpan(
-                                            text: (isUnsetCustomCurrency
-                                                    ? " " + "1 USD"
-                                                    : "") +
-                                                " = " +
-                                                calculatedExchangeRateString,
-                                            style: TextStyle(
-                                              color: getColor(context, "black"),
-                                              fontFamily:
-                                                  appStateSettings["font"],
-                                              fontFamilyFallback: ['Inter'],
-                                              fontSize: 16,
-                                            ),
-                                          ),
-                                          TextSpan(
-                                            text: " " + key.allCaps,
-                                            style: TextStyle(
-                                              fontWeight: FontWeight.bold,
-                                              fontFamily:
-                                                  appStateSettings["font"],
-                                              fontFamilyFallback: ['Inter'],
-                                              color: getColor(context, "black"),
-                                              fontSize: 16,
-                                            ),
-                                          ),
-                                        ],
+                                        maxLines: null,
+                                        overflow: TextOverflow.visible,
+                                        richTextSpan: displayedRate == null
+                                            ? [
+                                                TextSpan(
+                                                  text: codeLabel,
+                                                  style: boldTextStyle,
+                                                ),
+                                                TextSpan(
+                                                  text: "\n" + rateText,
+                                                  style: baseTextStyle,
+                                                ),
+                                              ]
+                                            : [
+                                                TextSpan(
+                                                  text:
+                                                      "1 USD = " +
+                                                          rateText +
+                                                          " ",
+                                                  style: baseTextStyle,
+                                                ),
+                                                TextSpan(
+                                                  text: codeLabel,
+                                                  style: boldTextStyle,
+                                                ),
+                                              ],
                                       ),
                                     ),
                                     if (isCustomCurrency)

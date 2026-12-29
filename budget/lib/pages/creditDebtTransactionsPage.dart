@@ -10,6 +10,7 @@ import 'package:budget/struct/databaseGlobal.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:budget/widgets/animatedExpanded.dart';
 import 'package:budget/widgets/button.dart';
+import 'package:budget/widgets/currencyConvertedStreamBuilder.dart';
 import 'package:budget/widgets/dropdownSelect.dart';
 import 'package:budget/widgets/extraInfoBoxes.dart';
 import 'package:budget/widgets/fab.dart';
@@ -29,7 +30,6 @@ import 'package:budget/widgets/transactionEntry/transactionEntry.dart';
 import 'package:budget/widgets/util/sliverPinnedOverlapInjector.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 import 'package:implicitly_animated_reorderable_list/implicitly_animated_reorderable_list.dart';
 import 'package:implicitly_animated_reorderable_list/transitions.dart';
 import 'package:budget/widgets/textInput.dart';
@@ -181,18 +181,22 @@ class CreditDebtTransactionsState extends State<CreditDebtTransactions>
         child: Padding(
           padding: const EdgeInsetsDirectional.only(bottom: 8.0),
           child: CenteredAmountAndNumTransactions(
-            totalWithCountStream: database.watchTotalWithCountOfCreditDebt(
-              allWallets: Provider.of<AllWallets>(context),
-              isCredit: isCredit,
-              searchString: searchValue,
-              selectedTab: _tabController.index,
-            ),
-            totalWithCountStream2:
-                database.watchTotalWithCountOfCreditDebtLongTermLoansOffset(
-              allWallets: Provider.of<AllWallets>(context),
-              isCredit: isCredit,
-              searchString: searchValue,
-              selectedTab: _tabController.index,
+            streamKey:
+                'CreditDebt|${identityHashCode(database)}|$isCredit|$searchValue|${_tabController.index}',
+            streamFactory: (snapshot) => combineTotalWithCountStreams(
+              primary: database.watchTotalWithCountOfCreditDebt(
+                allWallets: snapshot.allWallets,
+                isCredit: isCredit,
+                searchString: searchValue,
+                selectedTab: _tabController.index,
+              ),
+              secondary:
+                  database.watchTotalWithCountOfCreditDebtLongTermLoansOffset(
+                allWallets: snapshot.allWallets,
+                isCredit: isCredit,
+                searchString: searchValue,
+                selectedTab: _tabController.index,
+              ),
             ),
             showIncomeArrow: false,
             getInitialText: (totalAmount) {

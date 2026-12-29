@@ -145,6 +145,7 @@ class BottomNavBarState extends State<BottomNavBar> {
                     return NavBarIcon(
                       icon: iconData.iconData,
                       customIconScale: iconData.iconScale,
+                      semanticsLabel: iconData.label.tr(),
                       onItemTapped: onItemTapped,
                       navigationBarIndex: 0,
                       currentNavigationBarIndex: navigationBarIndex,
@@ -164,6 +165,7 @@ class BottomNavBarState extends State<BottomNavBar> {
                     return NavBarIcon(
                       icon: iconData.iconData,
                       customIconScale: iconData.iconScale,
+                      semanticsLabel: iconData.label.tr(),
                       onItemTapped: onItemTapped,
                       navigationBarIndex: 1,
                       currentNavigationBarIndex: navigationBarIndex,
@@ -183,6 +185,7 @@ class BottomNavBarState extends State<BottomNavBar> {
                     return NavBarIcon(
                       icon: iconData.iconData,
                       customIconScale: iconData.iconScale,
+                      semanticsLabel: iconData.label.tr(),
                       onItemTapped: onItemTapped,
                       navigationBarIndex: 2,
                       currentNavigationBarIndex: navigationBarIndex,
@@ -196,6 +199,7 @@ class BottomNavBarState extends State<BottomNavBar> {
                 child: NavBarIcon(
                   onItemTapped: onItemTapped,
                   icon: navBarIconsData["more"]!.iconData,
+                  semanticsLabel: navBarIconsData["more"]!.label.tr(),
                   navigationBarIndex: 3,
                   currentNavigationBarIndex: navigationBarIndex,
                 ),
@@ -256,13 +260,15 @@ class BottomNavBarState extends State<BottomNavBar> {
                 onItemTapped(0, allowReApply: true);
               },
               navigationBarIconBuilder: (NavBarIconData iconData) {
+                final String destinationLabel =
+                    iconData.label.tr().length > 15 &&
+                            iconData.labelShort != null
+                        ? (iconData.labelShort ?? "").tr()
+                        : iconData.label.tr();
                 return NavigationDestination(
                   icon: Icon(iconData.iconData, size: iconData.iconSize),
-                  label: iconData.label.tr().length > 15 &&
-                          iconData.labelShort != null
-                      ? (iconData.labelShort ?? "").tr()
-                      : iconData.label.tr(),
-                  tooltip: "",
+                  label: destinationLabel,
+                  tooltip: destinationLabel,
                 );
               },
             ),
@@ -272,13 +278,15 @@ class BottomNavBarState extends State<BottomNavBar> {
                 onItemTapped(1, allowReApply: true);
               },
               navigationBarIconBuilder: (NavBarIconData iconData) {
+                final String destinationLabel =
+                    iconData.label.tr().length > 15 &&
+                            iconData.labelShort != null
+                        ? (iconData.labelShort ?? "").tr()
+                        : iconData.label.tr();
                 return NavigationDestination(
                   icon: Icon(iconData.iconData, size: iconData.iconSize),
-                  label: iconData.label.tr().length > 15 &&
-                          iconData.labelShort != null
-                      ? (iconData.labelShort ?? "").tr()
-                      : iconData.label.tr(),
-                  tooltip: "",
+                  label: destinationLabel,
+                  tooltip: destinationLabel,
                 );
               },
             ),
@@ -288,20 +296,22 @@ class BottomNavBarState extends State<BottomNavBar> {
                 onItemTapped(2, allowReApply: true);
               },
               navigationBarIconBuilder: (NavBarIconData iconData) {
+                final String destinationLabel =
+                    iconData.label.tr().length > 15 &&
+                            iconData.labelShort != null
+                        ? (iconData.labelShort ?? "").tr()
+                        : iconData.label.tr();
                 return NavigationDestination(
                   icon: Icon(iconData.iconData, size: iconData.iconSize),
-                  label: iconData.label.tr().length > 15 &&
-                          iconData.labelShort != null
-                      ? (iconData.labelShort ?? "").tr()
-                      : iconData.label.tr(),
-                  tooltip: "",
+                  label: destinationLabel,
+                  tooltip: destinationLabel,
                 );
               },
             ),
             NavigationDestination(
               icon: Icon(navBarIconsData["more"]!.iconData),
               label: navBarIconsData["more"]!.label.tr(),
-              tooltip: "",
+              tooltip: navBarIconsData["more"]!.label.tr(),
             ),
           ],
           selectedIndex: navigationBarIndex,
@@ -550,6 +560,7 @@ class NavBarIcon extends StatelessWidget {
     required this.navigationBarIndex,
     required this.currentNavigationBarIndex,
     this.customIconScale = 1,
+    this.semanticsLabel,
     super.key,
   });
   final Function(int index) onItemTapped;
@@ -557,6 +568,7 @@ class NavBarIcon extends StatelessWidget {
   final int navigationBarIndex;
   final int currentNavigationBarIndex;
   final double customIconScale;
+  final String? semanticsLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -589,21 +601,26 @@ class NavBarIcon extends StatelessWidget {
                 width: 52,
                 margin: EdgeInsetsDirectional.all(5),
               ),
-        IconButton(
-          padding: EdgeInsetsDirectional.all(15),
-          color: selected
-              ? Theme.of(context).colorScheme.onSecondaryContainer
-              : null,
-          icon: Transform.scale(
-            scale: customIconScale,
-            child: Icon(
-              icon,
-              size: 27,
+        Semantics(
+          button: true,
+          selected: selected,
+          label: semanticsLabel,
+          child: IconButton(
+            padding: EdgeInsetsDirectional.all(15),
+            color: selected
+                ? Theme.of(context).colorScheme.onSecondaryContainer
+                : null,
+            icon: Transform.scale(
+              scale: customIconScale,
+              child: Icon(
+                icon,
+                size: 27,
+              ),
             ),
+            onPressed: () {
+              onItemTapped(navigationBarIndex);
+            },
           ),
-          onPressed: () {
-            onItemTapped(navigationBarIndex);
-          },
         ),
       ],
     );

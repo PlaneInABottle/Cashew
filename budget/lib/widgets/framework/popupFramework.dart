@@ -213,19 +213,29 @@ class OutsideExtraWidgetIconButton extends StatelessWidget {
     required this.iconData,
     this.customIconWidget,
     required this.onPressed,
+    this.tooltip,
+    this.semanticsLabel,
     super.key,
   });
   final IconData? iconData;
   final Widget? customIconWidget;
   final VoidCallback onPressed;
+  final String? tooltip;
+  final String? semanticsLabel;
 
   @override
   Widget build(BuildContext context) {
+    final String? label = semanticsLabel ?? tooltip;
+    Widget icon = customIconWidget ?? Icon(iconData);
+    if (label != null && tooltip == null) {
+      icon = Semantics(label: label, child: icon);
+    }
     return IconButton(
+      tooltip: tooltip,
       iconSize: 25,
       padding: EdgeInsetsDirectional.all(
           getPlatform() == PlatformOS.isIOS ? 15 : 20),
-      icon: customIconWidget ?? Icon(iconData),
+      icon: icon,
       onPressed: onPressed,
     );
   }

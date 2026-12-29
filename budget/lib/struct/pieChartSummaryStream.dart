@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:budget/database/tables.dart';
 import 'package:budget/pages/transactionFilters.dart';
 import 'package:budget/struct/databaseGlobal.dart';
+import 'package:budget/struct/currencyFunctions.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:budget/widgets/periodCyclePicker.dart';
 import 'package:flutter/material.dart';
@@ -14,7 +15,7 @@ import 'package:flutter/material.dart';
 class PieChartSummaryStreamKey {
   const PieChartSummaryStreamKey._({
     required this.databaseRef,
-    required this.allWallets,
+    required this.conversionSnapshot,
     required this.walletsSignature,
     required this.walletPks,
     required this.isIncome,
@@ -37,13 +38,9 @@ class PieChartSummaryStreamKey {
     required DateTimeRange? forcedDateTimeRange,
     required SearchFilters? searchFilters,
   }) {
+    final CurrencyConversionSnapshot conversionSnapshot =
+        CurrencyConversionSnapshot.capture(allWallets);
     final String settingsSignature = jsonEncode([
-      for (final String key in <String>[
-        'selectedWalletPk',
-        'cachedCurrencyExchange',
-        'customCurrencyAmounts',
-      ])
-        appStateSettings[key]?.toString(),
       for (final String suffix in <String>[
         'selectedPeriodCycleType',
         'cycleStartDate',
@@ -68,11 +65,8 @@ class PieChartSummaryStreamKey {
 
     return PieChartSummaryStreamKey._(
       databaseRef: database,
-      allWallets: allWallets,
-      walletsSignature: jsonEncode([
-        for (final TransactionWallet wallet in allWallets.list)
-          [wallet.walletPk, wallet.currency],
-      ]),
+      conversionSnapshot: conversionSnapshot,
+      walletsSignature: conversionSnapshot.semanticKey,
       walletPks:
           walletPks == null ? null : List<String>.unmodifiable(walletPks),
       isIncome: isIncome,
@@ -88,7 +82,7 @@ class PieChartSummaryStreamKey {
   }
 
   final FinanceDatabase databaseRef;
-  final AllWallets allWallets;
+  final CurrencyConversionSnapshot conversionSnapshot;
   final String walletsSignature;
   final List<String>? walletPks;
   final bool? isIncome;
@@ -103,7 +97,7 @@ class PieChartSummaryStreamKey {
 
   Stream<List<CategoryWithTotal>> createStream() {
     return databaseRef.watchTotalSpentInEachCategoryInTimeRangeFromCategories(
-      allWallets: allWallets,
+      allWallets: conversionSnapshot.allWallets,
       start: DateTime.now(),
       end: DateTime.now(),
       categoryFks: null,

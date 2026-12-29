@@ -367,6 +367,12 @@ class MorePages extends StatelessWidget {
                     child: SettingsContainerOpenPage(
                       isOutlinedColumn: true,
                       openPage: ExchangeRates(),
+                      onOpen: () {
+                        checkIfExchangeRateChangeBefore();
+                      },
+                      onClosed: () {
+                        checkIfExchangeRateChangeAfter();
+                      },
                       title: "exchange-rates".tr(),
                       icon: appStateSettings["outlinedIcons"]
                           ? Icons.currency_exchange_outlined

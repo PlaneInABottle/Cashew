@@ -17,6 +17,7 @@ class CountNumber extends StatefulWidget {
     this.initialCount = 0,
     this.decimals,
     this.lazyFirstRender = true,
+    this.conversionKey,
   }) : super(key: key);
 
   final double count;
@@ -27,6 +28,7 @@ class CountNumber extends StatefulWidget {
   final double initialCount;
   final int? decimals;
   final bool lazyFirstRender;
+  final Object? conversionKey;
 
   @override
   State<CountNumber> createState() => _CountNumberState();
@@ -34,15 +36,20 @@ class CountNumber extends StatefulWidget {
 
 class _CountNumberState extends State<CountNumber> {
   double? previousAmount;
+  Object? previousConversionKey;
 
   @override
   Widget build(BuildContext context) {
     final first = previousAmount == null;
     final start = previousAmount ?? widget.initialCount;
+    final conversionChanged =
+        !first && previousConversionKey != widget.conversionKey;
     previousAmount = widget.count;
+    previousConversionKey = widget.conversionKey;
     if (appStateSettings["numberCountUpAnimation"] == false ||
         appStateSettings["batterySaver"] == true ||
         MediaQuery.disableAnimationsOf(context) ||
+        conversionChanged ||
         !widget.count.isFinite ||
         !start.isFinite ||
         (first && widget.lazyFirstRender && start == widget.count)) {

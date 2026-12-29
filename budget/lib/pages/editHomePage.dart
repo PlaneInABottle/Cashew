@@ -684,9 +684,8 @@ class _TransactionsListHomePageBottomSheetSettingsState
           " " +
           futureTransactionDaysHomePage.toString() +
           " " +
-          (futureTransactionDaysHomePage == 1
-              ? "day-ahead".tr()
-              : "days-ahead".tr()),
+          localizedCountLabel(context, futureTransactionDaysHomePage,
+              "day-ahead", "days-ahead"),
       child: Column(
         children: [
           SettingsContainerDropdown(

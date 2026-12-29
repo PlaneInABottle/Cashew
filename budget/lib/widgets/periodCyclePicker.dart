@@ -375,11 +375,8 @@ class _CyclePeriodSelectionState extends State<CyclePeriodSelection> {
                           vertical: 10, horizontal: 3),
                     ),
                     TappableTextEntry(
-                      title: selectedRecurrenceDisplay
-                          .toString()
-                          .toLowerCase()
-                          .tr()
-                          .toLowerCase(),
+                      title: recurrenceUnitLabel(
+                          context, selectedRecurrence, selectedPeriodLength),
                       placeholder: "",
                       onTap: () {
                         selectRecurrence(context);
@@ -599,7 +596,10 @@ DateTime? getEndDateOfSelectedCustomPeriod(
   return null;
 }
 
-String getLabelOfSelectedCustomPeriod(String cycleSettingsExtension) {
+String getLabelOfSelectedCustomPeriod(
+  String cycleSettingsExtension, {
+  BuildContext? context,
+}) {
   CycleType selectedPeriodType = CycleType.values[
       appStateSettings["selectedPeriodCycleType" + cycleSettingsExtension] ??
           0];
@@ -617,7 +617,9 @@ String getLabelOfSelectedCustomPeriod(String cycleSettingsExtension) {
         " " +
         days.toString() +
         " " +
-        (days == 1 ? "day".tr() : "days".tr());
+        (context != null
+            ? localizedCountLabel(context, days, "day", "days")
+            : (days == 1 ? "day".tr() : "days".tr()));
   } else if (selectedPeriodType == CycleType.dateRange) {
     DateTime startDate =
         getStartDateOfSelectedCustomPeriod(cycleSettingsExtension) ??
@@ -719,7 +721,8 @@ class _PastDaysSelectionState extends State<PastDaysSelection> {
                 ),
               ),
               TextFont(
-                text: selectedPeriodLength == 1 ? "day".tr() : "days".tr(),
+                text: localizedCountLabel(
+                    context, selectedPeriodLength, "day", "days"),
                 fontSize: 20,
               ),
             ],

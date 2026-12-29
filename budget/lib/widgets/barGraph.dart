@@ -53,137 +53,139 @@ class BarGraphState extends State<BarGraph> {
         end: 30,
         top: 5,
       ),
-      child: Container(
-        height: 190,
-        child: BarChart(
-          swapAnimationCurve: Curves.easeInOutCubicEmphasized,
-          swapAnimationDuration: Duration(milliseconds: 1700),
-          BarChartData(
-            maxY: widget.maxY,
-            minY: -1,
-            alignment: BarChartAlignment.spaceBetween,
-            barTouchData: BarTouchData(
-              handleBuiltInTouches: false,
-            ),
-            gridData: FlGridData(
-              show: true,
-              horizontalInterval: 1,
-              checkToShowHorizontalLine: (value) {
-                if (value == widget.horizontalLineAt) {
-                  return true;
-                } else if (value == 0) {
-                  return true;
-                } else if (value % ((widget.maxY / 3.8).ceil()) == 1) {
-                  return true;
-                }
-                return false;
-              },
-              getDrawingHorizontalLine: (value) {
-                if (value == widget.horizontalLineAt) {
-                  return FlLine(
-                    dashArray: [2, 2],
-                    strokeWidth: 2,
-                    color: dynamicPastel(context, widget.color, amount: 0.3)
-                        .withOpacity(0.7),
-                  );
-                } else if (value == 0) {
-                  return FlLine(
-                    color: dynamicPastel(context, widget.color, amount: 0.3)
-                        .withOpacity(0.2),
-                    strokeWidth: 2,
-                  );
-                } else if (value % ((widget.maxY / 3.8).ceil()) == 1) {
+      child: Semantics(
+        container: true,
+        label: "spending-graph".tr(),
+        excludeSemantics: true,
+        child: Container(
+          height: 190,
+          child: BarChart(
+            swapAnimationCurve: Curves.easeInOutCubicEmphasized,
+            swapAnimationDuration: Duration(milliseconds: 1700),
+            BarChartData(
+              maxY: widget.maxY,
+              minY: -1,
+              alignment: BarChartAlignment.spaceBetween,
+              barTouchData: BarTouchData(
+                handleBuiltInTouches: false,
+              ),
+              gridData: FlGridData(
+                show: true,
+                horizontalInterval: 1,
+                checkToShowHorizontalLine: (value) {
+                  if (value == widget.horizontalLineAt) {
+                    return true;
+                  } else if (value == 0) {
+                    return true;
+                  } else if (value % ((widget.maxY / 3.8).ceil()) == 1) {
+                    return true;
+                  }
+                  return false;
+                },
+                getDrawingHorizontalLine: (value) {
+                  if (value == widget.horizontalLineAt) {
+                    return FlLine(
+                      dashArray: [2, 2],
+                      strokeWidth: 2,
+                      color: dynamicPastel(context, widget.color, amount: 0.3)
+                          .withOpacity(0.7),
+                    );
+                  } else if (value == 0) {
+                    return FlLine(
+                      color: dynamicPastel(context, widget.color, amount: 0.3)
+                          .withOpacity(0.2),
+                      strokeWidth: 2,
+                    );
+                  } else if (value % ((widget.maxY / 3.8).ceil()) == 1) {
+                    return FlLine(
+                      color: dynamicPastel(context, widget.color, amount: 0.3)
+                          .withOpacity(0.2),
+                      strokeWidth: 2,
+                      dashArray: [2, 8],
+                    );
+                  }
+                  return FlLine(color: Colors.transparent, strokeWidth: 0);
+                },
+                getDrawingVerticalLine: (value) {
                   return FlLine(
                     color: dynamicPastel(context, widget.color, amount: 0.3)
                         .withOpacity(0.2),
                     strokeWidth: 2,
                     dashArray: [2, 8],
                   );
-                }
-                return FlLine(color: Colors.transparent, strokeWidth: 0);
-              },
-              getDrawingVerticalLine: (value) {
-                return FlLine(
-                  color: dynamicPastel(context, widget.color, amount: 0.3)
-                      .withOpacity(0.2),
-                  strokeWidth: 2,
-                  dashArray: [2, 8],
-                );
-              },
-            ),
-            titlesData: FlTitlesData(
-              show: true,
-              topTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
-              bottomTitles: AxisTitles(
-                sideTitles: SideTitles(
+                },
+              ),
+              titlesData: FlTitlesData(
+                show: true,
+                topTitles:
+                    AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                bottomTitles: AxisTitles(
+                  sideTitles: SideTitles(
+                      showTitles: true,
+                      getTitlesWidget: (value, _) {
+                        return Padding(
+                          padding: const EdgeInsetsDirectional.only(top: 8.0),
+                          child: TextFont(
+                            textAlign: TextAlign.center,
+                            fontSize: 13,
+                            text: widget.budget.reoccurrence ==
+                                    BudgetReoccurence.monthly
+                                ? DateFormat('MMM', context.locale.toString())
+                                    .format(
+                                        widget.dateRanges[value.toInt()].start)
+                                : widget.budget.reoccurrence ==
+                                        BudgetReoccurence.yearly
+                                    ? DateFormat(
+                                            'yyyy', context.locale.toString())
+                                        .format(widget
+                                            .dateRanges[value.toInt()].start)
+                                    : DateFormat(
+                                            'MMM\nd', context.locale.toString())
+                                        .format(widget
+                                            .dateRanges[value.toInt()].start),
+                            textColor: getColor(context, "textLight"),
+                          ),
+                        );
+                      }),
+                ),
+                rightTitles:
+                    AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                leftTitles: AxisTitles(
+                  sideTitles: SideTitles(
                     showTitles: true,
-                    getTitlesWidget: (value, _) {
+                    getTitlesWidget: (
+                      value,
+                      titleMeta,
+                    ) {
+                      bool show = false;
+                      if (value == 0) {
+                        show = true;
+                      } else if (value < widget.maxY && value > 1) {
+                        show = true;
+                      } else {
+                        return SizedBox.shrink();
+                      }
                       return Padding(
-                        padding: const EdgeInsetsDirectional.only(top: 8.0),
+                        padding: const EdgeInsetsDirectional.only(end: 8.0),
                         child: TextFont(
-                          textAlign: TextAlign.center,
+                          textAlign: TextAlign.end,
+                          text: getWordedNumber(
+                              context, Provider.of<AllWallets>(context), value),
+                          textColor: getColor(context, "textLight"),
                           fontSize: 13,
-                          text: widget.budget.reoccurrence ==
-                                  BudgetReoccurence.monthly
-                              ? DateFormat('MMM', context.locale.toString())
-                                  .format(
-                                      widget.dateRanges[value.toInt()].start)
-                              : widget.budget.reoccurrence ==
-                                      BudgetReoccurence.yearly
-                                  ? DateFormat(
-                                          'yyyy', context.locale.toString())
-                                      .format(widget
-                                          .dateRanges[value.toInt()].start)
-                                  : DateFormat(
-                                          'MMM\nd', context.locale.toString())
-                                      .format(widget
-                                          .dateRanges[value.toInt()].start),
-                          textColor: dynamicPastel(context, widget.color,
-                                  amount: 0.8, inverse: true)
-                              .withOpacity(0.5),
                         ),
                       );
-                    }),
-              ),
-              rightTitles:
-                  AxisTitles(sideTitles: SideTitles(showTitles: false)),
-              leftTitles: AxisTitles(
-                sideTitles: SideTitles(
-                  showTitles: true,
-                  getTitlesWidget: (
-                    value,
-                    titleMeta,
-                  ) {
-                    bool show = false;
-                    if (value == 0) {
-                      show = true;
-                    } else if (value < widget.maxY && value > 1) {
-                      show = true;
-                    } else {
-                      return SizedBox.shrink();
-                    }
-                    return Padding(
-                      padding: const EdgeInsetsDirectional.only(end: 8.0),
-                      child: TextFont(
-                        textAlign: TextAlign.end,
-                        text: getWordedNumber(
-                            context, Provider.of<AllWallets>(context), value),
-                        textColor: dynamicPastel(context, widget.color,
-                                amount: 0.5, inverse: true)
-                            .withOpacity(0.3),
-                        fontSize: 13,
-                      ),
-                    );
-                  },
-                  reservedSize: 48,
-                  interval: (widget.maxY / 3.8),
+                    },
+                    reservedSize: 48,
+                    interval: (widget.maxY / 3.8),
+                  ),
                 ),
               ),
+              borderData: FlBorderData(
+                show: false,
+              ),
+              barGroups: loaded ? widget.bars : widget.initialBars,
             ),
-            borderData: FlBorderData(
-              show: false,
-            ),
-            barGroups: loaded ? widget.bars : widget.initialBars,
           ),
         ),
       ),

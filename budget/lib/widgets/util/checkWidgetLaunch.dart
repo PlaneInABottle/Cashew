@@ -194,9 +194,9 @@ class RenderHomePageWidgetsState extends State<RenderHomePageWidgets> {
                 int totalCount = snapshot.data?.count ?? 0;
                 String netWorthTransactionsNumber = totalCount.toString() +
                     " " +
-                    (totalCount == 1
-                        ? "transaction".tr().toLowerCase()
-                        : "transactions".tr().toLowerCase());
+                    localizedCountLabel(
+                        context, totalCount, "transaction", "transactions",
+                        lowerCase: true);
                 double totalSpent = snapshot.data?.total ?? 0;
                 String netWorthAmount = convertToMoney(
                   Provider.of<AllWallets>(context, listen: false),

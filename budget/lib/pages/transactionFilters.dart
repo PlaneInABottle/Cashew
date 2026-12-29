@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:budget/database/tables.dart';
@@ -158,6 +159,31 @@ class SearchFilters {
     searchQuery = null;
     titleContains = null;
     noteContains = null;
+  }
+
+  String toStreamKey() {
+    return jsonEncode([
+      walletPks,
+      categoryPks,
+      subcategoryPks,
+      budgetPks,
+      excludedBudgetPks,
+      objectivePks,
+      objectiveLoanPks,
+      [for (final item in expenseIncome) item.index],
+      positiveCashFlow,
+      [for (final item in paidStatus) item.index],
+      [for (final item in transactionTypes) item?.index],
+      [for (final item in budgetTransactionFilters) item.index],
+      [for (final item in methodAdded) item?.index],
+      amountRange?.start,
+      amountRange?.end,
+      dateTimeRange?.start.millisecondsSinceEpoch,
+      dateTimeRange?.end.millisecondsSinceEpoch,
+      searchQuery,
+      titleContains,
+      noteContains,
+    ]);
   }
 
   bool isClear({bool? ignoreDateTimeRange, bool? ignoreSearchQuery}) {
@@ -378,27 +404,230 @@ class SearchFilters {
   }
 }
 
+class _ParsedSearchQueryAmount {
+  const _ParsedSearchQueryAmount(this.value, this.fractionDigits);
+  final double value;
+  final int fractionDigits;
+}
+
+bool _isValidSearchQueryGrouping(String text, String separator) {
+  if (text.isEmpty) return false;
+  if (!text.contains(separator)) return RegExp(r'^[0-9]+$').hasMatch(text);
+  final List<String> groups = text.split(separator);
+  if (groups.length < 2) return false;
+  if (groups.first.isEmpty || groups.first.length > 3) return false;
+  if (!RegExp(r'^[0-9]+$').hasMatch(groups.first)) return false;
+  for (int i = 1; i < groups.length; i++) {
+    if (groups[i].length != 3 || !RegExp(r'^[0-9]+$').hasMatch(groups[i])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+_ParsedSearchQueryAmount? _parseSearchQueryAmount(String searchQuery) {
+  String text = searchQuery.trim();
+  if (text.isEmpty) return null;
+  if (text.startsWith('+') ||
+      text.startsWith('-') ||
+      text.startsWith('−') ||
+      text.startsWith('–') ||
+      text.startsWith('—')) {
+    text = text.substring(1).trim();
+    if (text.isEmpty) return null;
+  }
+  text = text
+      .replaceAll('\u00A0', ' ')
+      .replaceAll('\u202F', ' ')
+      .replaceAll('\u2009', ' ');
+  if (text.isEmpty) return null;
+
+  final bool customNumberFormat =
+      appStateSettings["customNumberFormat"] == true;
+  final String configuredDecimalRaw = getDecimalSeparator();
+  final String configuredGroupRaw = customNumberFormat
+      ? (appStateSettings["numberFormatDelimiter"]?.toString() ?? '')
+      : (configuredDecimalRaw == ','
+          ? '.'
+          : (configuredDecimalRaw == '.' ? ',' : ''));
+  final String configuredDecimal = configuredDecimalRaw.length == 1 &&
+          !RegExp(r'[0-9]').hasMatch(configuredDecimalRaw)
+      ? configuredDecimalRaw
+      : '';
+  final String configuredGroup = configuredGroupRaw.length == 1 &&
+          !RegExp(r'[0-9]').hasMatch(configuredGroupRaw)
+      ? configuredGroupRaw
+      : '';
+
+  final Set<String> allowedSeparators = {
+    '.',
+    ',',
+    ' ',
+    if (configuredDecimal.isNotEmpty) configuredDecimal,
+    if (configuredGroup.isNotEmpty) configuredGroup,
+  };
+  for (final String character in text.split('')) {
+    if (RegExp(r'[0-9]').hasMatch(character)) continue;
+    if (allowedSeparators.contains(character)) continue;
+    return null;
+  }
+
+  final List<String> separators = [];
+  for (final String character in text.split('')) {
+    if (RegExp(r'[0-9]').hasMatch(character)) continue;
+    if (!separators.contains(character)) separators.add(character);
+  }
+
+  String integerPart = '';
+  String fractionPart = '';
+
+  if (separators.isEmpty) {
+    integerPart = text;
+  } else if (separators.length == 1) {
+    final String separator = separators.single;
+    final int separatorCount = separator.allMatches(text).length;
+    if (separator == ' ') {
+      if (!_isValidSearchQueryGrouping(text, separator)) return null;
+      integerPart = text.replaceAll(separator, '');
+    } else if (separatorCount > 1) {
+      if (!_isValidSearchQueryGrouping(text, separator)) return null;
+      integerPart = text.replaceAll(separator, '');
+    } else if (separator == configuredDecimal && configuredDecimal.isNotEmpty) {
+      final int separatorIndex = text.indexOf(separator);
+      final String integerRaw = text.substring(0, separatorIndex);
+      final String fractionRaw = text.substring(separatorIndex + 1);
+      if (fractionRaw.isEmpty ||
+          !RegExp(r'^[0-9]+$').hasMatch(fractionRaw) ||
+          (integerRaw.isNotEmpty &&
+              !RegExp(r'^[0-9]+$').hasMatch(integerRaw))) {
+        return null;
+      }
+      integerPart = integerRaw.isEmpty ? '0' : integerRaw;
+      fractionPart = fractionRaw;
+    } else if (separator == configuredGroup &&
+        configuredGroup.isNotEmpty &&
+        _isValidSearchQueryGrouping(text, separator)) {
+      integerPart = text.replaceAll(separator, '');
+    } else if (separator == '.' ||
+        separator == ',' ||
+        (configuredGroup.isNotEmpty && separator == configuredGroup)) {
+      final int separatorIndex = text.indexOf(separator);
+      final String integerRaw = text.substring(0, separatorIndex);
+      final String fractionRaw = text.substring(separatorIndex + 1);
+      if (fractionRaw.isEmpty ||
+          !RegExp(r'^[0-9]+$').hasMatch(fractionRaw) ||
+          (integerRaw.isNotEmpty &&
+              !RegExp(r'^[0-9]+$').hasMatch(integerRaw))) {
+        return null;
+      }
+      integerPart = integerRaw.isEmpty ? '0' : integerRaw;
+      fractionPart = fractionRaw;
+    } else {
+      return null;
+    }
+  } else {
+    // With multiple separators, the rightmost one is the decimal separator and
+    // the other separator groups thousands (for example 1.234,56 or 1,234.56).
+    String decimalSeparator = '';
+    int decimalIndex = -1;
+    for (final String separator in separators) {
+      final int index = text.lastIndexOf(separator);
+      if (index > decimalIndex) {
+        decimalIndex = index;
+        decimalSeparator = separator;
+      }
+    }
+    if (decimalSeparator == ' ' || decimalSeparator.isEmpty) {
+      return null;
+    }
+    final List<String> groupingSeparators =
+        separators.where((separator) => separator != decimalSeparator).toList();
+    if (groupingSeparators.length != 1) return null;
+    final String groupingSeparator = groupingSeparators.single;
+    if (decimalSeparator.allMatches(text).length != 1) return null;
+    if (decimalSeparator != '.' &&
+        decimalSeparator != ',' &&
+        decimalSeparator != configuredDecimal) {
+      return null;
+    }
+    final String integerRaw = text.substring(0, decimalIndex);
+    final String fractionRaw = text.substring(decimalIndex + 1);
+    if (fractionRaw.isEmpty ||
+        !RegExp(r'^[0-9]+$').hasMatch(fractionRaw) ||
+        !_isValidSearchQueryGrouping(integerRaw, groupingSeparator)) {
+      return null;
+    }
+    integerPart = integerRaw.replaceAll(groupingSeparator, '');
+    fractionPart = fractionRaw;
+  }
+
+  if (integerPart.isEmpty || !RegExp(r'^[0-9]+$').hasMatch(integerPart)) {
+    return null;
+  }
+  if (fractionPart.isNotEmpty && !RegExp(r'^[0-9]+$').hasMatch(fractionPart)) {
+    return null;
+  }
+  final String normalized =
+      fractionPart.isEmpty ? integerPart : '$integerPart.$fractionPart';
+  final double? value = double.tryParse(normalized);
+  if (value == null || !value.isFinite) return null;
+  return _ParsedSearchQueryAmount(value, fractionPart.length);
+}
+
 (double, double)? parseSearchQueryForAmountText(String searchQuery) {
-  final String query = searchQuery.trim();
-  final double? number = double.tryParse(query)?.abs();
+  final _ParsedSearchQueryAmount? parsed = _parseSearchQueryAmount(searchQuery);
+  if (parsed == null) return null;
 
-  if (number == null) return null;
-
-  final bool isWholeNumber = query.contains(getDecimalSeparator()) == false;
+  final double number = parsed.value.abs();
   final double lowerBound;
   final double upperBound;
 
-  if (isWholeNumber) {
-    lowerBound = number.toInt().toDouble();
-    upperBound = number.toInt().toDouble() + 1;
+  if (parsed.fractionDigits == 0) {
+    lowerBound = number.floorToDouble();
+    upperBound = lowerBound + 1;
   } else {
-    final int decimalPlaces = query.split('.')[1].length;
-    final double step = 1 / pow(10, decimalPlaces);
+    final double step = pow(10, -parsed.fractionDigits).toDouble();
+    if (!step.isFinite || step <= 0) return null;
     lowerBound = number;
     upperBound = number + step;
   }
 
   return (lowerBound, upperBound);
+}
+
+String _formatSearchQueryAmountForDisplay(BuildContext context, double value) {
+  final bool customNumberFormat =
+      appStateSettings["customNumberFormat"] == true;
+  final String locale = customNumberFormat
+      ? "en-US"
+      : Localizations.localeOf(context).toLanguageTag();
+  String raw = value.toString();
+  if (raw.contains('e') || raw.contains('E')) {
+    raw = value.toStringAsFixed(8);
+  }
+  int maxFractionDigits = 0;
+  if (raw.contains('.')) {
+    maxFractionDigits = raw.split('.')[1].length;
+    if (raw.endsWith('0') && maxFractionDigits > 0) {
+      raw = raw.replaceFirst(RegExp(r'\.?0+$'), '');
+      maxFractionDigits = raw.contains('.') ? raw.split('.')[1].length : 0;
+    }
+  }
+  final NumberFormat formatter = NumberFormat.decimalPattern(locale)
+    ..minimumFractionDigits = 0
+    ..maximumFractionDigits = maxFractionDigits;
+  String formatted = formatter.format(value);
+  if (customNumberFormat) {
+    formatted = formatOutputWithNewDelimiterAndDecimal(
+      amount: value,
+      input: formatted,
+      delimiter: appStateSettings["numberFormatDelimiter"]?.toString() ?? ",",
+      decimal: appStateSettings["numberFormatDecimal"]?.toString() ?? ".",
+      symbol: "",
+      currencyName: null,
+    );
+  }
+  return formatted;
 }
 
 ParsedDateTimeQuery? parseSearchQueryForDateTimeText(String searchQuery) {
@@ -1519,14 +1748,14 @@ class AppliedFilterChips extends StatelessWidget {
       out.add(AppliedFilterChip(
         label: getWordedDateShortMore(
               searchFilters.dateTimeRange!.start,
-              includeYear:
-                  searchFilters.dateTimeRange!.start != DateTime.now().year,
+              includeYear: searchFilters.dateTimeRange!.start.year !=
+                  DateTime.now().year,
             ) +
             " – " +
             getWordedDateShortMore(
               searchFilters.dateTimeRange!.end,
               includeYear:
-                  searchFilters.dateTimeRange!.end != DateTime.now().year,
+                  searchFilters.dateTimeRange!.end.year != DateTime.now().year,
             ),
         openFiltersSelection: openSelectDate ?? openFiltersSelection,
       ));
@@ -1550,7 +1779,7 @@ class AppliedFilterChips extends StatelessWidget {
       double lowerBound = bounds.$1;
       out.add(AppliedFilterChip(
         customBorderColor: Theme.of(context).colorScheme.tertiary,
-        label: "= " + lowerBound.toString(),
+        label: "= " + _formatSearchQueryAmountForDisplay(context, lowerBound),
         openFiltersSelection: openFiltersSelection,
       ));
     }
@@ -1593,6 +1822,8 @@ class AppliedFilterChips extends StatelessWidget {
                           children: [
                             SizedBox(width: 5),
                             IconButtonScaled(
+                              tooltip: "clear-selection".tr(),
+                              minimumTapTargetSize: 48,
                               iconData: Icons.close_rounded,
                               iconSize: 14,
                               scale: 1.5,

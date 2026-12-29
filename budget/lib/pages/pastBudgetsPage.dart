@@ -227,6 +227,7 @@ class __PastBudgetsPageContentState extends State<_PastBudgetsPageContent> {
                         selectedCategoryFks = [];
                         updateSetting([]);
                       });
+                      loadLines(amountLoaded);
                       popRoute(context);
                     },
                     color: Theme.of(context).colorScheme.tertiaryContainer,
@@ -1074,12 +1075,15 @@ class PastBudgetContainer extends StatelessWidget {
                                                 bottom: 0.5),
                                         child: Container(
                                           child: TextFont(
-                                            text: getBudgetSpentText(
-                                                    budget.income) +
-                                                convertToMoney(
-                                                    Provider.of<AllWallets>(
-                                                        context),
-                                                    budgetAmount),
+                                            text: getBudgetDetailText(
+                                              context,
+                                              isIncome: budget.income,
+                                              overSpent: false,
+                                              budgetAmountText: convertToMoney(
+                                                  Provider.of<AllWallets>(
+                                                      context),
+                                                  budgetAmount),
+                                            ),
                                             fontSize: 12,
                                             textAlign: TextAlign.start,
                                           ),
@@ -1121,12 +1125,14 @@ class PastBudgetContainer extends StatelessWidget {
                                       padding: const EdgeInsetsDirectional.only(
                                           bottom: 0),
                                       child: TextFont(
-                                        text: getBudgetOverSpentText(
-                                                budget.income) +
-                                            convertToMoney(
-                                                Provider.of<AllWallets>(
-                                                    context),
-                                                budgetAmount),
+                                        text: getBudgetDetailText(
+                                          context,
+                                          isIncome: budget.income,
+                                          overSpent: true,
+                                          budgetAmountText: convertToMoney(
+                                              Provider.of<AllWallets>(context),
+                                              budgetAmount),
+                                        ),
                                         fontSize: 12,
                                         textAlign: TextAlign.start,
                                       ),

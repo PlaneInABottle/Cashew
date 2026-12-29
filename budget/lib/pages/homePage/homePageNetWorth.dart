@@ -74,18 +74,17 @@ class HomePageNetWorth extends StatelessWidget {
                                     : getColor(context, "black");
                               },
                         absolute: false,
-                        currencyKey: Provider.of<AllWallets>(context)
-                            .indexedByPk[appStateSettings["selectedWalletPk"]]
-                            ?.currency,
-                        totalWithCountStream:
+                        streamKey:
+                            'NetWorth|${identityHashCode(database)}|${walletPks == null ? '*' : walletPks.join(',')}|${_netWorthCycleSettingsSignature()}',
+                        streamFactory: (snapshot) =>
                             database.watchTotalWithCountOfWallet(
-                          isIncome: null,
-                          allWallets: Provider.of<AllWallets>(context),
-                          followCustomPeriodCycle: true,
-                          cycleSettingsExtension: "NetWorth",
-                          searchFilters:
-                              SearchFilters(walletPks: walletPks ?? []),
-                        ),
+                              isIncome: null,
+                              allWallets: snapshot.allWallets,
+                              followCustomPeriodCycle: true,
+                              cycleSettingsExtension: "NetWorth",
+                              searchFilters:
+                                  SearchFilters(walletPks: walletPks ?? []),
+                            ),
                         // getTextColor: (amount) => amount == 0
                         //     ? getColor(context, "black")
                         //     : amount > 0
@@ -269,4 +268,21 @@ Future openNetWorthSettings(BuildContext context) {
       ),
     ),
   );
+}
+
+
+String _netWorthCycleSettingsSignature() {
+  const extension = "NetWorth";
+  return [
+    for (final suffix in const [
+      "selectedPeriodCycleType",
+      "cyclePeriodLength",
+      "cycleReoccurrence",
+      "cycleStartDate",
+      "customPeriodStartDate",
+      "customPeriodEndDate",
+      "customPeriodPastDays",
+    ])
+      appStateSettings["$suffix$extension"]?.toString(),
+  ].join("|");
 }

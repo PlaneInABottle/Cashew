@@ -313,9 +313,13 @@ class _EditWalletsPageState extends State<EditWalletsPage> {
                                 text: walletWithDetails.numberTransactions
                                         .toString() +
                                     " " +
-                                    (walletWithDetails.numberTransactions == 1
-                                        ? "transaction".tr().toLowerCase()
-                                        : "transactions".tr().toLowerCase()),
+                                    localizedCountLabel(
+                                        context,
+                                        walletWithDetails.numberTransactions ??
+                                            0,
+                                        "transaction",
+                                        "transactions",
+                                        lowerCase: true),
                                 fontSize: 14,
                                 textColor: getColor(context, "black")
                                     .withOpacity(0.65),

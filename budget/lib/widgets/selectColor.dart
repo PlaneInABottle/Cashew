@@ -426,6 +426,7 @@ class _ColorIconCustomState extends State<ColorIconCustom> {
     Widget colorPickerPopup = PopupFramework(
       title: "custom-color".tr(),
       outsideExtraWidget: OutsideExtraWidgetIconButton(
+          tooltip: "enter-color-code".tr(),
           iconData: appStateSettings["outlinedIcons"]
               ? Icons.numbers_outlined
               : Icons.numbers_rounded,

@@ -1,5 +1,6 @@
 import 'package:budget/database/tables.dart';
 import 'package:budget/functions.dart';
+import 'package:budget/pages/addBudgetPage.dart';
 import 'package:budget/pages/addCategoryPage.dart';
 import 'package:budget/pages/addTransactionPage.dart';
 import 'package:budget/pages/editObjectivesPage.dart';
@@ -1245,9 +1246,11 @@ class _InstallmentObjectivePopupState extends State<InstallmentObjectivePopup> {
                               padding: const EdgeInsetsDirectional.symmetric(
                                   horizontal: 3),
                               child: TextFont(
-                                text: numberOfInstallmentPayments == 1
-                                    ? "payment-of".tr()
-                                    : "payments-of".tr(),
+                                text: localizedCountLabel(
+                                    context,
+                                    numberOfInstallmentPayments ?? 0,
+                                    "payment-of",
+                                    "payments-of"),
                                 fontSize: 23,
                                 fontWeight: FontWeight.bold,
                               ),
@@ -1333,11 +1336,8 @@ class _InstallmentObjectivePopupState extends State<InstallmentObjectivePopup> {
                               vertical: 0, horizontal: 3),
                         ),
                         TappableTextEntry(
-                          title: selectedRecurrenceDisplay
-                              .toString()
-                              .toLowerCase()
-                              .tr()
-                              .toLowerCase(),
+                          title: recurrenceUnitLabel(context,
+                              selectedRecurrence, selectedPeriodLength),
                           placeholder: "",
                           onTap: () {
                             selectRecurrence(

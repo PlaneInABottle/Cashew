@@ -453,6 +453,17 @@ class PageFrameworkState extends State<PageFramework>
         )
     ];
 
+    double bottomSpacerHeight = 0;
+    if (widget.bottomPadding) {
+      if (widget.floatingActionButton != null) {
+        // Clear the floating action button so the final list item stays tappable.
+        bottomSpacerHeight = getBottomInsetOfFAB(context) +
+            (getIsFullScreen(context) ? 70 : 60) +
+            15;
+      } else {
+        bottomSpacerHeight = MediaQuery.paddingOf(context).bottom + 15;
+      }
+    }
     List<Widget> listWidgets = [
       widget.listWidgets != null
           ? SliverPadding(
@@ -463,14 +474,19 @@ class PageFrameworkState extends State<PageFramework>
                   ...widget.listWidgets!,
                   widget.bottomPadding
                       ? SizedBox(
-                          height: MediaQuery.paddingOf(context).bottom + 15)
+                          key: const Key('page-framework-bottom-spacer'),
+                          height: bottomSpacerHeight,
+                        )
                       : SizedBox.shrink(),
                 ]),
               ),
             )
           : SliverToBoxAdapter(
               child: widget.bottomPadding
-                  ? SizedBox(height: MediaQuery.paddingOf(context).bottom + 15)
+                  ? SizedBox(
+                      key: const Key('page-framework-bottom-spacer'),
+                      height: bottomSpacerHeight,
+                    )
                   : SizedBox.shrink(),
             ),
     ];
@@ -868,6 +884,7 @@ class PageFrameworkSliverAppBar extends StatelessWidget {
           ? FadeTransition(
               opacity: animationControllerOpacity!,
               child: IconButton(
+                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
                 onPressed: () {
                   if (appStateSettings["closeNavigationHapticFeedback"] ==
                       true) {
@@ -921,8 +938,12 @@ class PageFrameworkSliverAppBar extends StatelessWidget {
           titlePadding:
               EdgeInsetsDirectional.symmetric(vertical: 15, horizontal: 18),
           title: MediaQuery(
-            data: MediaQuery.of(context)
-                .copyWith(textScaler: TextScaler.linear(1.0)),
+            data: MediaQuery.of(context).copyWith(
+              textScaler: MediaQuery.textScalerOf(context).clamp(
+                minScaleFactor: 1.0,
+                maxScaleFactor: 1.3,
+              ),
+            ),
             child: Transform.translate(
               offset: centeredTitleWithDefault
                   ? Offset(
@@ -942,10 +963,9 @@ class PageFrameworkSliverAppBar extends StatelessWidget {
                     AnimatedSizeSwitcher(
                       child: TextFont(
                         key: ValueKey(titleString),
-                        text: getIsFullScreen(context) == false &&
-                                titleString.length > 20
-                            ? titleString.split(" ")[0]
-                            : titleString,
+                        text: titleString,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         fontSize: centeredTitleSmallWithDefault
                             ? (enableDoubleColumn(context) ? 19 : 16)
                             : 22,

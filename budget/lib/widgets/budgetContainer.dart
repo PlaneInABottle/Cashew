@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:budget/database/tables.dart';
 import 'package:budget/pages/sharedBudgetSettings.dart';
 import 'package:budget/pages/transactionFilters.dart';
@@ -11,6 +14,7 @@ import 'package:budget/pages/pastBudgetsPage.dart';
 import 'package:budget/struct/databaseGlobal.dart';
 import 'package:budget/widgets/button.dart';
 import 'package:budget/widgets/countNumber.dart';
+import 'package:budget/widgets/currencyConvertedStreamBuilder.dart';
 import 'package:budget/widgets/fadeIn.dart';
 import 'package:budget/widgets/openContainerNavigation.dart';
 import 'package:budget/widgets/openPopup.dart';
@@ -26,6 +30,127 @@ import 'package:budget/colors.dart';
 import 'package:budget/functions.dart';
 import 'package:async/async.dart' show StreamZip;
 import 'package:budget/struct/randomConstants.dart';
+
+class _BudgetStreamData {
+  final List<CategoryWithTotal> categories;
+  final double? ghostAmount;
+  _BudgetStreamData(this.categories, this.ghostAmount);
+}
+
+String _budgetStreamKey(Budget budget, DateTimeRange range) {
+  List<String>? orderedStrings(List<String>? values) {
+    if (values == null) return null;
+    return List<String>.of(values)..sort();
+  }
+
+  List<int>? orderedInts(List<int>? values) {
+    if (values == null) return null;
+    return List<int>.of(values)..sort();
+  }
+
+  return jsonEncode([
+    identityHashCode(database),
+    budget.budgetPk,
+    budget.income,
+    range.start.millisecondsSinceEpoch,
+    range.end.millisecondsSinceEpoch,
+    orderedStrings(budget.categoryFks),
+    orderedStrings(budget.categoryFksExclude),
+    orderedInts(
+        budget.budgetTransactionFilters?.map((e) => e.index).toList()),
+    orderedStrings(budget.memberTransactionFilters),
+    budget.addedTransactionsOnly,
+    budget.sharedKey == null,
+    budget.reoccurrence?.index,
+    orderedStrings(budget.walletFks),
+    budget.sharedKey != null || budget.addedTransactionsOnly == true
+        ? budget.budgetPk
+        : null,
+  ]);
+}
+
+Stream<_BudgetStreamData> _watchBudgetData(
+  CurrencyConversionSnapshot snapshot,
+  Budget budget,
+  DateTimeRange budgetRange,
+) {
+  final currencyDatabase = database;
+  final Stream<List<CategoryWithTotal>> categoriesStream =
+      currencyDatabase.watchTotalSpentInEachCategoryInTimeRangeFromCategories(
+    allWallets: snapshot.allWallets,
+    start: budgetRange.start,
+    end: budgetRange.end,
+    categoryFks: budget.categoryFks,
+    categoryFksExclude: budget.categoryFksExclude,
+    budgetTransactionFilters: budget.budgetTransactionFilters,
+    memberTransactionFilters: budget.memberTransactionFilters,
+    onlyShowTransactionsBelongingToBudgetPk:
+        budget.sharedKey != null || budget.addedTransactionsOnly == true
+            ? budget.budgetPk
+            : null,
+    budget: budget,
+  );
+  final Stream<double?> ghostStream = currencyDatabase.watchTotalOfBudget(
+    allWallets: snapshot.allWallets,
+    start: budgetRange.start,
+    end: budgetRange.end,
+    categoryFks: budget.categoryFks,
+    categoryFksExclude: budget.categoryFksExclude,
+    budgetTransactionFilters: budget.budgetTransactionFilters,
+    memberTransactionFilters: budget.memberTransactionFilters,
+    onlyShowTransactionsBelongingToBudgetPk:
+        budget.sharedKey != null || budget.addedTransactionsOnly == true
+            ? budget.budgetPk
+            : null,
+    budget: budget,
+    searchFilters: SearchFilters(paidStatus: [PaidStatus.notPaid]),
+    paidOnly: false,
+  );
+  return _combineBudgetStreams(categoriesStream, ghostStream);
+}
+
+Stream<_BudgetStreamData> _combineBudgetStreams(
+  Stream<List<CategoryWithTotal>> categoriesStream,
+  Stream<double?> ghostStream,
+) {
+  late StreamController<_BudgetStreamData> controller;
+  StreamSubscription<List<CategoryWithTotal>>? categoriesSubscription;
+  StreamSubscription<double?>? ghostSubscription;
+  List<CategoryWithTotal>? latestCategories;
+  double? latestGhost;
+  bool hasCategories = false;
+  bool hasGhost = false;
+  void emit() {
+    if (controller.isClosed || !hasCategories || !hasGhost) return;
+    controller.add(_BudgetStreamData(latestCategories!, latestGhost));
+  }
+
+  controller = StreamController<_BudgetStreamData>(
+    onListen: () {
+      categoriesSubscription = categoriesStream.listen((data) {
+        if (controller.isClosed) return;
+        latestCategories = data;
+        hasCategories = true;
+        emit();
+      }, onError: (Object error, StackTrace stackTrace) {
+        if (!controller.isClosed) controller.addError(error, stackTrace);
+      });
+      ghostSubscription = ghostStream.listen((data) {
+        if (controller.isClosed) return;
+        latestGhost = data;
+        hasGhost = true;
+        emit();
+      }, onError: (Object error, StackTrace stackTrace) {
+        if (!controller.isClosed) controller.addError(error, stackTrace);
+      });
+    },
+    onCancel: () async {
+      await categoriesSubscription?.cancel();
+      await ghostSubscription?.cancel();
+    },
+  );
+  return controller.stream;
+}
 
 class BudgetContainer extends StatelessWidget {
   BudgetContainer({
@@ -47,293 +172,280 @@ class BudgetContainer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    double budgetAmount = budgetAmountToPrimaryCurrency(
-        Provider.of<AllWallets>(context, listen: true), budget);
     DateTime dateForRangeLocal =
         dateForRange == null ? DateTime.now() : dateForRange!;
     DateTimeRange budgetRange = getBudgetDate(budget, dateForRangeLocal);
     bool isOutOfRange = budgetRange.end.difference(DateTime.now()).inDays < 0 ||
         budgetRange.start.difference(DateTime.now()).inDays > 0;
-    var widget = StreamBuilder<List<CategoryWithTotal>>(
-      stream: database.watchTotalSpentInEachCategoryInTimeRangeFromCategories(
-        allWallets: Provider.of<AllWallets>(context),
-        start: budgetRange.start,
-        end: budgetRange.end,
-        categoryFks: budget.categoryFks,
-        categoryFksExclude: budget.categoryFksExclude,
-        budgetTransactionFilters: budget.budgetTransactionFilters,
-        memberTransactionFilters: budget.memberTransactionFilters,
-        onlyShowTransactionsBelongingToBudgetPk:
-            budget.sharedKey != null || budget.addedTransactionsOnly == true
-                ? budget.budgetPk
-                : null,
-        budget: budget,
-      ),
-      builder: (context, snapshot) {
-        if (snapshot.hasData) {
-          double totalSpent = 0;
-          snapshot.data!.forEach((category) {
-            totalSpent = totalSpent + category.total;
-          });
-          totalSpent = totalSpent * determineBudgetPolarity(budget);
-          return Container(
-            // height: height,
-            child: ClipRRect(
-              clipBehavior: Clip.antiAlias,
-              borderRadius: BorderRadiusDirectional.circular(15),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Stack(
-                    children: [
-                      Positioned.fill(
-                        child: AnimatedGooBackground(
-                          randomOffset: budget.name.length,
-                          color: HexColor(budget.colour,
-                                  defaultColor:
-                                      Theme.of(context).colorScheme.primary)
-                              .withOpacity(0.8),
+    Widget widget = ValueListenableBuilder<int>(
+      valueListenable: currencySettingsVersion,
+      builder: (context, _, __) {
+        final CurrencyConversionSnapshot conversionSnapshot =
+            CurrencyConversionSnapshot.capture(
+                Provider.of<AllWallets>(context, listen: true));
+        return CurrencyConvertedStreamBuilder<_BudgetStreamData>(
+          snapshot: conversionSnapshot,
+          streamKey: _budgetStreamKey(budget, budgetRange),
+          resetDataOnStreamKeyChange: true,
+          streamFactory: (snapshot) =>
+              _watchBudgetData(snapshot, budget, budgetRange),
+          builder: (context, data, dataSnapshot, hasData) {
+            if (!hasData || data == null) {
+              return Container(height: height, width: double.infinity);
+            }
+            double budgetAmount = budgetAmountToPrimaryCurrency(
+                dataSnapshot.allWallets, budget,
+                appStateSettingsPassed: dataSnapshot.settings);
+            double totalSpent = 0;
+            for (final CategoryWithTotal category in data.categories) {
+              totalSpent = totalSpent + category.total;
+            }
+            totalSpent = totalSpent * determineBudgetPolarity(budget);
+            String formatBudget(double value) => convertToMoney(
+                  dataSnapshot.allWallets,
+                  value,
+                  currencyKey:
+                      dataSnapshot.selectedCurrency,
+                  decimals: dataSnapshot.decimals,
+                  appStateSettingsPassed: dataSnapshot.settings,
+                );
+            return Container(
+              // height: height,
+              child: ClipRRect(
+                clipBehavior: Clip.antiAlias,
+                borderRadius: BorderRadiusDirectional.circular(15),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Stack(
+                      children: [
+                        Positioned.fill(
+                          child: AnimatedGooBackground(
+                            randomOffset: budget.name.length,
+                            color: HexColor(budget.colour,
+                                    defaultColor:
+                                        Theme.of(context).colorScheme.primary)
+                                .withOpacity(0.8),
+                          ),
                         ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsetsDirectional.only(
-                            start: 23, end: 23, bottom: 13, top: 13),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Row(
-                              children: [
-                                Flexible(
-                                  child: TextFont(
-                                    text: budget.name,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 24,
-                                    textAlign: TextAlign.start,
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(
+                              start: 23, end: 23, bottom: 13, top: 13),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Row(
+                                children: [
+                                  Flexible(
+                                    child: TextFont(
+                                      text: budget.name,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 24,
+                                      textAlign: TextAlign.start,
+                                    ),
                                   ),
-                                ),
-                              ],
-                            ),
-                            budgetAmount - totalSpent >= 0
-                                ? Row(
-                                    mainAxisAlignment: MainAxisAlignment.start,
-                                    crossAxisAlignment: CrossAxisAlignment.end,
-                                    children: [
-                                      Container(
-                                        child: CountNumber(
-                                          count: appStateSettings[
-                                                  "showTotalSpentForBudget"]
-                                              ? totalSpent
-                                              : budgetAmount - totalSpent,
-                                          duration: Duration(milliseconds: 700),
-                                          initialCount: (0),
-                                          textBuilder: (number) {
-                                            return TextFont(
-                                              text: convertToMoney(
-                                                Provider.of<AllWallets>(
-                                                    context),
-                                                number,
-                                                finalNumber: appStateSettings[
-                                                        "showTotalSpentForBudget"]
-                                                    ? totalSpent
-                                                    : budgetAmount - totalSpent,
-                                              ),
-                                              fontSize: 18,
-                                              textAlign: TextAlign.start,
-                                              fontWeight: FontWeight.bold,
-                                            );
-                                          },
+                                ],
+                              ),
+                              budgetAmount - totalSpent >= 0
+                                  ? Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.start,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.end,
+                                      children: [
+                                        Container(
+                                          child: CountNumber(
+                                            count: appStateSettings[
+                                                    "showTotalSpentForBudget"]
+                                                ? totalSpent
+                                                : budgetAmount - totalSpent,
+                                            duration:
+                                                Duration(milliseconds: 700),
+                                            initialCount: (0),
+                                            decimals: dataSnapshot.decimals,
+                                            conversionKey:
+                                                dataSnapshot.semanticKey,
+                                            textBuilder: (number) {
+                                              return TextFont(
+                                                text: formatBudget(number),
+                                                fontSize: 18,
+                                                textAlign: TextAlign.start,
+                                                fontWeight: FontWeight.bold,
+                                              );
+                                            },
+                                          ),
                                         ),
-                                      ),
-                                      Flexible(
-                                        child: Padding(
-                                          padding:
-                                              const EdgeInsetsDirectional.only(
-                                                  bottom: 1.4),
+                                        Flexible(
+                                          child: Padding(
+                                            padding:
+                                                const EdgeInsetsDirectional.only(
+                                                    bottom: 1.4),
+                                            child: Container(
+                                              child: TextFont(
+                                                text: getBudgetDetailText(
+                                                  context,
+                                                  isIncome: budget.income,
+                                                  overSpent: false,
+                                                  budgetAmountText:
+                                                      formatBudget(
+                                                          budgetAmount),
+                                                ),
+                                                fontSize: 13,
+                                                textAlign: TextAlign.start,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    )
+                                  : Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.start,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.end,
+                                      children: [
+                                        Container(
+                                          child: CountNumber(
+                                            count: appStateSettings[
+                                                    "showTotalSpentForBudget"]
+                                                ? totalSpent
+                                                : totalSpent - budgetAmount,
+                                            duration:
+                                                Duration(milliseconds: 700),
+                                            initialCount: (0),
+                                            decimals: dataSnapshot.decimals,
+                                            conversionKey:
+                                                dataSnapshot.semanticKey,
+                                            textBuilder: (number) {
+                                              return TextFont(
+                                                text: formatBudget(number),
+                                                fontSize: 18,
+                                                textAlign: TextAlign.start,
+                                                fontWeight: FontWeight.bold,
+                                              );
+                                            },
+                                          ),
+                                        ),
+                                        Flexible(
                                           child: Container(
+                                            padding:
+                                                const EdgeInsetsDirectional.only(
+                                                    bottom: 1.4),
                                             child: TextFont(
-                                              text: getBudgetSpentText(
-                                                      budget.income) +
-                                                  convertToMoney(
-                                                      Provider.of<AllWallets>(
-                                                          context),
-                                                      budgetAmount),
+                                              text: getBudgetDetailText(
+                                                context,
+                                                isIncome: budget.income,
+                                                overSpent: true,
+                                                budgetAmountText:
+                                                    formatBudget(budgetAmount),
+                                              ),
                                               fontSize: 13,
                                               textAlign: TextAlign.start,
                                             ),
                                           ),
                                         ),
-                                      ),
-                                    ],
-                                  )
-                                : Row(
-                                    mainAxisAlignment: MainAxisAlignment.start,
-                                    crossAxisAlignment: CrossAxisAlignment.end,
-                                    children: [
-                                      Container(
-                                        child: CountNumber(
-                                          count: appStateSettings[
-                                                  "showTotalSpentForBudget"]
-                                              ? totalSpent
-                                              : totalSpent - budgetAmount,
-                                          duration: Duration(milliseconds: 700),
-                                          initialCount: (0),
-                                          textBuilder: (number) {
-                                            return TextFont(
-                                              text: convertToMoney(
-                                                  Provider.of<AllWallets>(
-                                                      context),
-                                                  number,
-                                                  finalNumber: appStateSettings[
-                                                          "showTotalSpentForBudget"]
-                                                      ? totalSpent
-                                                      : totalSpent -
-                                                          budgetAmount),
-                                              fontSize: 18,
-                                              textAlign: TextAlign.start,
-                                              fontWeight: FontWeight.bold,
-                                            );
-                                          },
-                                        ),
-                                      ),
-                                      Flexible(
-                                        child: Container(
-                                          padding:
-                                              const EdgeInsetsDirectional.only(
-                                                  bottom: 1.4),
-                                          child: TextFont(
-                                            text: getBudgetOverSpentText(
-                                                    budget.income) +
-                                                convertToMoney(
-                                                    Provider.of<AllWallets>(
-                                                        context),
-                                                    budgetAmount),
-                                            fontSize: 13,
-                                            textAlign: TextAlign.start,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
+                                      ],
+                                    ),
+                            ],
+                          ),
+                        ),
+                        Align(
+                          alignment: AlignmentDirectional.topEnd,
+                          child: Container(
+                            padding: EdgeInsetsDirectional.only(
+                                top: 10, end: 10, start: 10),
+                            child: budget.reoccurrence ==
+                                    BudgetReoccurence.custom
+                                ? SizedBox.shrink()
+                                : ButtonIcon(
+                                    tooltip: "view-previous-budget-periods".tr(),
+                                    onTap: () {
+                                      pushRoute(
+                                        context,
+                                        PastBudgetsPage(
+                                            budgetPk: budget.budgetPk),
+                                      );
+                                    },
+                                    icon: appStateSettings["outlinedIcons"]
+                                        ? Icons.history_outlined
+                                        : Icons.history_rounded,
+                                    color: dynamicPastel(
+                                        context,
+                                        HexColor(budget.colour,
+                                            defaultColor: Theme.of(context)
+                                                .colorScheme
+                                                .primary),
+                                        amount: 0.5),
+                                    iconColor: dynamicPastel(
+                                        context,
+                                        HexColor(budget.colour,
+                                            defaultColor: Theme.of(context)
+                                                .colorScheme
+                                                .primary),
+                                        amount: 0.7,
+                                        inverse: true),
+                                    size: 48,
+                                    iconPadding: 28,
                                   ),
-                          ],
+                          ),
                         ),
-                      ),
-                      Align(
-                        alignment: AlignmentDirectional.topEnd,
-                        child: Container(
-                          padding: EdgeInsetsDirectional.only(
-                              top: 10, end: 10, start: 10),
-                          child: budget.reoccurrence == BudgetReoccurence.custom
-                              ? SizedBox.shrink()
-                              : ButtonIcon(
-                                  onTap: () {
-                                    pushRoute(
-                                      context,
-                                      PastBudgetsPage(
-                                          budgetPk: budget.budgetPk),
-                                    );
-                                  },
-                                  icon: appStateSettings["outlinedIcons"]
-                                      ? Icons.history_outlined
-                                      : Icons.history_rounded,
-                                  color: dynamicPastel(
-                                      context,
-                                      HexColor(budget.colour,
-                                          defaultColor: Theme.of(context)
-                                              .colorScheme
-                                              .primary),
-                                      amount: 0.5),
-                                  iconColor: dynamicPastel(
-                                      context,
-                                      HexColor(budget.colour,
-                                          defaultColor: Theme.of(context)
-                                              .colorScheme
-                                              .primary),
-                                      amount: 0.7,
-                                      inverse: true),
-                                  size: 38,
-                                  iconPadding: 18,
-                                ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  Padding(
-                    padding: intermediatePadding
-                        ? EdgeInsetsDirectional.only(
-                            start: 15,
-                            end: 15,
-                            top: squishInactiveBudgetContainerHeight == true &&
-                                    isOutOfRange
-                                ? 8.5
-                                : 16.5,
-                            bottom:
-                                squishInactiveBudgetContainerHeight == true &&
-                                        isOutOfRange
-                                    ? 0
-                                    : 8.5,
-                          )
-                        : EdgeInsetsDirectional.symmetric(horizontal: 15),
-                    child: StreamBuilder<double?>(
-                        stream: database.watchTotalOfBudget(
-                          allWallets: Provider.of<AllWallets>(context),
-                          start: budgetRange.start,
-                          end: budgetRange.end,
-                          categoryFks: budget.categoryFks,
-                          categoryFksExclude: budget.categoryFksExclude,
-                          budgetTransactionFilters:
-                              budget.budgetTransactionFilters,
-                          memberTransactionFilters:
-                              budget.memberTransactionFilters,
-                          onlyShowTransactionsBelongingToBudgetPk:
-                              budget.sharedKey != null ||
-                                      budget.addedTransactionsOnly == true
-                                  ? budget.budgetPk
-                                  : null,
-                          budget: budget,
-                          searchFilters:
-                              SearchFilters(paidStatus: [PaidStatus.notPaid]),
-                          paidOnly: false,
-                        ),
-                        builder: (context, snapshot) {
-                          return BudgetTimeline(
-                            budget: budget,
-                            percent: budgetAmount == 0
-                                ? 0
-                                : (totalSpent / budgetAmount * 100),
-                            yourPercent: 0,
-                            todayPercent: getPercentBetweenDates(
-                                budgetRange, dateForRangeLocal),
-                            dateForRange: dateForRangeLocal,
-                            ghostPercent: budgetAmount == 0
-                                ? 0
-                                : (((snapshot.data ?? 0) *
-                                            determineBudgetPolarity(budget)) /
-                                        budgetAmount) *
-                                    100,
-                          );
-                        }),
-                  ),
-                  DaySpending(
-                    budget: budget,
-                    totalAmount: totalSpent,
-                    budgetRange: budgetRange,
-                    padding: EdgeInsetsDirectional.only(
-                      start: 10,
-                      end: 10,
-                      bottom: squishInactiveBudgetContainerHeight == true &&
-                              isOutOfRange
-                          ? 4
-                          : 17,
-                      top: 8,
+                      ],
                     ),
-                  ),
-                ],
+                    Padding(
+                      padding: intermediatePadding
+                          ? EdgeInsetsDirectional.only(
+                              start: 15,
+                              end: 15,
+                              top: squishInactiveBudgetContainerHeight == true &&
+                                      isOutOfRange
+                                  ? 8.5
+                                  : 16.5,
+                              bottom:
+                                  squishInactiveBudgetContainerHeight == true &&
+                                          isOutOfRange
+                                      ? 0
+                                      : 8.5,
+                            )
+                          : EdgeInsetsDirectional.symmetric(horizontal: 15),
+                      child: BudgetTimeline(
+                        budget: budget,
+                        percent: budgetAmount == 0
+                            ? 0
+                            : (totalSpent / budgetAmount * 100),
+                        yourPercent: 0,
+                        todayPercent:
+                            getPercentBetweenDates(budgetRange, dateForRangeLocal),
+                        dateForRange: dateForRangeLocal,
+                        ghostPercent: budgetAmount == 0
+                            ? 0
+                            : ((((data.ghostAmount ?? 0) *
+                                        determineBudgetPolarity(budget)) /
+                                    budgetAmount) *
+                                100),
+                      ),
+                    ),
+                    DaySpending(
+                      budget: budget,
+                      totalAmount: totalSpent,
+                      budgetRange: budgetRange,
+                      conversionSnapshot: dataSnapshot,
+                      padding: EdgeInsetsDirectional.only(
+                        start: 10,
+                        end: 10,
+                        bottom:
+                            squishInactiveBudgetContainerHeight == true &&
+                                    isOutOfRange
+                                ? 4
+                                : 17,
+                        top: 8,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          );
-        } else {
-          return Container(height: height, width: double.infinity);
-        }
+            );
+          },
+        );
       },
     );
     ColorScheme budgetColorScheme = ColorScheme.fromSeed(
@@ -411,6 +523,7 @@ class DaySpending extends StatelessWidget {
     bool this.large = false,
     required this.budgetRange,
     required this.padding,
+    this.conversionSnapshot,
   }) : super(key: key);
 
   final Budget budget;
@@ -418,11 +531,27 @@ class DaySpending extends StatelessWidget {
   final double totalAmount;
   final DateTimeRange budgetRange;
   final EdgeInsetsDirectional padding;
+  final CurrencyConversionSnapshot? conversionSnapshot;
 
   @override
   Widget build(BuildContext context) {
+    final CurrencyConversionSnapshot? snapshot = conversionSnapshot;
+    if (snapshot != null) return _buildWithSnapshot(context, snapshot);
+    return ValueListenableBuilder<int>(
+      valueListenable: currencySettingsVersion,
+      builder: (context, _, __) => _buildWithSnapshot(
+        context,
+        CurrencyConversionSnapshot.capture(
+            Provider.of<AllWallets>(context, listen: true)),
+      ),
+    );
+  }
+
+  Widget _buildWithSnapshot(
+      BuildContext context, CurrencyConversionSnapshot snapshot) {
     double budgetAmount = budgetAmountToPrimaryCurrency(
-        Provider.of<AllWallets>(context, listen: true), budget);
+        snapshot.allWallets, budget,
+        appStateSettingsPassed: snapshot.settings);
     bool isOutOfRange = budgetRange.end.difference(DateTime.now()).inDays < 0 ||
         budgetRange.start.difference(DateTime.now()).inDays > 0;
     Widget textWidget = Padding(
@@ -444,6 +573,7 @@ class DaySpending extends StatelessWidget {
                         budgetAmount: budgetAmount,
                         budget: budget,
                         remainingDays: remainingDays,
+                        conversionSnapshot: snapshot,
                       ),
                 fontSize: large ? 14 : 13,
                 textAlign: TextAlign.center,
@@ -471,39 +601,67 @@ String getAmountPerDayString(
   required double budgetAmount,
   required Budget budget,
   required int remainingDays,
+  CurrencyConversionSnapshot? conversionSnapshot,
 }) {
+  final CurrencyConversionSnapshot snapshot = conversionSnapshot ??
+      CurrencyConversionSnapshot.capture(
+          Provider.of<AllWallets>(context, listen: true));
+  String formatAmount(double value) => convertToMoney(
+        snapshot.allWallets,
+        value,
+        currencyKey: snapshot.selectedCurrency,
+        decimals: snapshot.decimals,
+        appStateSettingsPassed: snapshot.settings,
+      );
   bool isIncomeBudget = budget.income;
   double amountPerDay = ((totalAmount - budgetAmount) / remainingDays) *
       determineBudgetPolarity(budget);
-  String remainingDaysString = "for".tr() +
+  final String daysCountText = remainingDays.toString() +
       " " +
-      remainingDays.toString() +
-      " " +
-      (remainingDays == 1 ? "more-day".tr() : "more-days".tr());
+      localizedCountLabel(context, remainingDays, "more-day", "more-days");
+  String remainingDaysString = isTurkishLocale(context)
+      ? daysCountText
+      : "for".tr() + " " + daysCountText;
   bool isOverBudget =
       amountPerDay > 0 && isIncomeBudget || amountPerDay < 0 && !isIncomeBudget
           ? true
           : false;
 
   if (isOverBudget) {
-    return convertToMoney(
-            Provider.of<AllWallets>(context),
-            !appStateSettings["showTotalSpentForBudget"]
-                ? totalAmount
-                : totalAmount - budgetAmount) +
+    final String spentText = formatAmount(
+        !appStateSettings["showTotalSpentForBudget"]
+            ? totalAmount
+            : totalAmount - budgetAmount);
+    final String budgetText = formatAmount(budgetAmount);
+    if (isTurkishLocale(context)) {
+      return 'budget-daily-over'.tr(namedArgs: {
+        'spent': spentText,
+        'budget': budgetText,
+        'days': daysCountText,
+      });
+    }
+    return spentText +
         (appStateSettings["showTotalSpentForBudget"]
             ? (" " + "over".tr() + " ")
             : " / ") +
-        convertToMoney(Provider.of<AllWallets>(context), budgetAmount) +
+        budgetText +
         " " +
         remainingDaysString;
   }
 
+  final String amountPerDayText = formatAmount(amountPerDay.abs());
+  if (isTurkishLocale(context)) {
+    return (amountPerDay < 0 ? "budget-daily-savings" : "budget-daily-spending")
+        .tr(namedArgs: {
+      'amount': amountPerDayText,
+      'days': daysCountText,
+    });
+  }
   return (amountPerDay < 0
           ? "saving-tracking".tr()
           : "spending-tracking".tr()) +
       " " +
-      convertToMoney(Provider.of<AllWallets>(context), amountPerDay.abs()) +
+      amountPerDayText +
       "/" +
       "day".tr() +
       " " +
@@ -1337,11 +1495,12 @@ class _BudgetSpenderSummaryState extends State<BudgetSpenderSummary> {
                                     return TextFont(
                                       text: snapshot.data!.length.toString() +
                                           " " +
-                                          (snapshot.data!.length == 1
-                                              ? "transaction".tr().toLowerCase()
-                                              : "transactions"
-                                                  .tr()
-                                                  .toLowerCase()),
+                                          localizedCountLabel(
+                                              context,
+                                              snapshot.data!.length,
+                                              "transaction",
+                                              "transactions",
+                                              lowerCase: true),
                                       fontSize: 14,
                                       textColor:
                                           selectedMember == spender.member

@@ -569,13 +569,12 @@ class ObjectiveContainer extends StatelessWidget {
                                                 : (numberTransactions
                                                         .toString() +
                                                     " " +
-                                                    (numberTransactions == 1
-                                                        ? "transaction"
-                                                            .tr()
-                                                            .toLowerCase()
-                                                        : "transactions"
-                                                            .tr()
-                                                            .toLowerCase()))),
+                                                    localizedCountLabel(
+                                                        context,
+                                                        numberTransactions,
+                                                        "transaction",
+                                                        "transactions",
+                                                        lowerCase: true))),
                                             fontSize: 15,
                                             textColor:
                                                 getColor(context, "black")
@@ -859,13 +858,12 @@ class ObjectiveContainerDifferenceLoan extends StatelessWidget {
                                         textAlign: TextAlign.start,
                                         text: numberTransactions.toString() +
                                             " " +
-                                            (numberTransactions == 1
-                                                ? "transaction"
-                                                    .tr()
-                                                    .toLowerCase()
-                                                : "transactions"
-                                                    .tr()
-                                                    .toLowerCase()),
+                                            localizedCountLabel(
+                                                context,
+                                                numberTransactions,
+                                                "transaction",
+                                                "transactions",
+                                                lowerCase: true),
                                         fontSize: 14,
                                         textColor: getColor(context, "black")
                                             .withOpacity(0.65),
@@ -953,6 +951,28 @@ String getObjectiveStatus(BuildContext context, Objective objective,
     content = objective.type == ObjectiveType.loan
         ? "loan-overdue".tr()
         : "goal-overdue".tr();
+  } else if (isTurkishLocale(context)) {
+    final String amountText =
+        convertToMoney(Provider.of<AllWallets>(context), amount.abs());
+    final String daysText = remainingDays.toString() +
+        " " +
+        localizedCountLabel(context, remainingDays, "day", "days");
+    String key;
+    if (!addSpendingSavingIndication) {
+      key = "goal-daily-amount";
+    } else if (objective.income) {
+      key = objective.type == ObjectiveType.loan
+          ? "goal-daily-collect"
+          : "goal-daily-save";
+    } else {
+      key = objective.type == ObjectiveType.loan
+          ? "goal-daily-pay"
+          : "goal-daily-spend";
+    }
+    content = key.tr(namedArgs: {
+      "amount": amountText,
+      "days": daysText,
+    });
   } else {
     content = (addSpendingSavingIndication
             ? (objective.income

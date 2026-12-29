@@ -158,9 +158,9 @@ class _ObjectivePageContentState extends State<_ObjectivePageContent> {
             textAlign: TextAlign.center,
             text: snapshot.data.toString() +
                 " " +
-                (snapshot.data == 1
-                    ? "transaction".tr().toLowerCase()
-                    : "transactions".tr().toLowerCase()),
+                localizedCountLabel(
+                    context, snapshot.data!, "transaction", "transactions",
+                    lowerCase: true),
             fontSize: 16,
             maxLines: 3,
           );

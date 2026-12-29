@@ -15,7 +15,6 @@ import 'package:budget/widgets/tappable.dart';
 import 'package:budget/widgets/textWidgets.dart';
 import 'package:budget/widgets/transactionEntry/incomeAmountArrow.dart';
 import 'package:budget/widgets/watchAllWallets.dart';
-import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:budget/pages/walletDetailsPage.dart';
 import 'package:budget/colors.dart';
@@ -101,9 +100,12 @@ class WalletEntry extends StatelessWidget {
                             text: walletWithDetails.numberTransactions
                                     .toString() +
                                 " " +
-                                (walletWithDetails.numberTransactions == 1
-                                    ? "transaction".tr().toLowerCase()
-                                    : "transactions".tr().toLowerCase()),
+                                localizedCountLabel(
+                                    context,
+                                    walletWithDetails.numberTransactions ?? 0,
+                                    "transaction",
+                                    "transactions",
+                                    lowerCase: true),
                             fontSize: 14,
                             textColor:
                                 getColor(context, "black").withOpacity(0.65),
@@ -116,7 +118,8 @@ class WalletEntry extends StatelessWidget {
               ),
             ),
             onTap: () async {
-              if (selected) {
+              if (_isStableSelectedWallet(
+                  context, walletWithDetails.wallet.walletPk)) {
                 openContainer();
               } else {
                 setPrimaryWallet(walletWithDetails.wallet.walletPk,
@@ -283,7 +286,9 @@ class WalletEntryRow extends StatelessWidget {
             ),
           ),
           onTap: () async {
-            if (selected || isCurrencyRow) {
+            if (isCurrencyRow ||
+                _isStableSelectedWallet(
+                    context, walletWithDetails.wallet.walletPk)) {
               openContainer();
             } else {
               setPrimaryWallet(walletWithDetails.wallet.walletPk,
@@ -368,6 +373,8 @@ class AmountAccount extends StatelessWidget {
           count: finalTotal,
           duration: Duration(milliseconds: 1000),
           decimals: walletWithDetails.wallet.decimals,
+          conversionKey:
+              '${walletWithDetails.wallet.walletPk}:${currentCurrencyCode(walletWithDetails.wallet.currency)}:${walletWithDetails.wallet.decimals}',
           initialCount: 0,
           textBuilder: (number) {
             return TextFont(
@@ -394,26 +401,48 @@ class AmountAccount extends StatelessWidget {
   }
 }
 
+int _selectionRequestGeneration = 0;
+String? _pendingSelectionWalletPk;
+Future<void> _walletSelectionQueue = Future<void>.value();
+
+bool _isStableSelectedWallet(BuildContext context, String walletPk) {
+  return _pendingSelectionWalletPk == null &&
+      appStateSettings["selectedWalletPk"] == walletPk;
+}
+
 // set selectedWallet, update selectedWallet
-Future<bool> setPrimaryWallet(String walletPk, {AllWallets? allWallets}) async {
-  if (allWallets != null &&
-      allWallets.indexedByPk[appStateSettings["selectedWalletPk"]]?.currency !=
-          null &&
-      allWallets.indexedByPk[walletPk]?.currency != null &&
-      allWallets.indexedByPk[appStateSettings["selectedWalletPk"]]?.currency ==
-          allWallets.indexedByPk[walletPk]?.currency &&
-      allWallets.indexedByPk[appStateSettings["selectedWalletPk"]]?.decimals !=
-          null &&
-      allWallets.indexedByPk[walletPk]?.decimals != null &&
-      allWallets.indexedByPk[appStateSettings["selectedWalletPk"]]?.decimals ==
-          allWallets.indexedByPk[walletPk]?.decimals) {
-    // The currency has not changed, we do not need to refresh the global state!
-    await updateSettings("selectedWalletPk", walletPk,
-        updateGlobalState: false);
-  } else {
-    // The currency has changed, or we do not have access to allWallets, so we need to refresh the global state
-    await updateSettings("selectedWalletPk", walletPk, updateGlobalState: true);
-  }
+Future<bool> setPrimaryWallet(String walletPk, {AllWallets? allWallets}) {
+  final int generation = ++_selectionRequestGeneration;
+  _pendingSelectionWalletPk = walletPk;
   selectedWalletPkController.add(SelectedWalletPk(selectedWalletPk: walletPk));
-  return true;
+  final Future<bool> result = _walletSelectionQueue.then((_) async {
+    if (generation != _selectionRequestGeneration) return true;
+    try {
+      final previousSelectedPk = appStateSettings["selectedWalletPk"];
+      if (allWallets != null &&
+          allWallets.indexedByPk[previousSelectedPk]?.currency != null &&
+          allWallets.indexedByPk[walletPk]?.currency != null &&
+          allWallets.indexedByPk[previousSelectedPk]?.currency ==
+              allWallets.indexedByPk[walletPk]?.currency &&
+          allWallets.indexedByPk[previousSelectedPk]?.decimals != null &&
+          allWallets.indexedByPk[walletPk]?.decimals != null &&
+          allWallets.indexedByPk[previousSelectedPk]?.decimals ==
+              allWallets.indexedByPk[walletPk]?.decimals) {
+        // The currency has not changed, we do not need to refresh the global state!
+        await updateSettings("selectedWalletPk", walletPk,
+            updateGlobalState: false);
+      } else {
+        // The currency has changed, or we do not have access to allWallets, so we need to refresh the global state
+        await updateSettings("selectedWalletPk", walletPk,
+            updateGlobalState: true);
+      }
+      return true;
+    } finally {
+      if (generation == _selectionRequestGeneration) {
+        _pendingSelectionWalletPk = null;
+      }
+    }
+  });
+  _walletSelectionQueue = result.then<void>((_) {}, onError: (_) {});
+  return result;
 }

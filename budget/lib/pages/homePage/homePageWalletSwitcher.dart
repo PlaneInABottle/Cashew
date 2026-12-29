@@ -21,8 +21,84 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:budget/pages/addButton.dart';
 
-class HomePageWalletSwitcher extends StatelessWidget {
+class HomePageWalletSwitcher extends StatefulWidget {
   const HomePageWalletSwitcher({super.key});
+
+  @override
+  State<HomePageWalletSwitcher> createState() => _HomePageWalletSwitcherState();
+}
+
+class _HomePageWalletSwitcherState extends State<HomePageWalletSwitcher> {
+  FinanceDatabase? _walletsDatabase;
+  Stream<List<WalletWithDetails>>? _walletsStream;
+  List<WalletWithDetails>? _lastWallets;
+  final ScrollController _horizontalScrollController = ScrollController();
+  final GlobalKey _viewportKey = GlobalKey();
+  final Map<String, GlobalKey> _walletCardKeys = {};
+  String? _lastEnsuredSelection;
+
+  @override
+  void dispose() {
+    _horizontalScrollController.dispose();
+    super.dispose();
+  }
+
+  Stream<List<WalletWithDetails>> _walletsWatchStream() {
+    if (_walletsStream == null || !identical(_walletsDatabase, database)) {
+      _walletsDatabase = database;
+      _walletsStream = database.watchAllWalletsWithDetails(
+          homePageWidgetDisplay: HomePageWidgetDisplay.WalletSwitcher);
+    }
+    return _walletsStream!;
+  }
+
+  GlobalKey _walletCardKey(String walletPk) =>
+      _walletCardKeys.putIfAbsent(walletPk, () => GlobalKey());
+
+  void _ensureSelectedVisible(
+      String? selectedPk, List<WalletWithDetails> wallets) {
+    if (selectedPk == null) return;
+    final String signature =
+        '$selectedPk|${wallets.map((w) => w.wallet.walletPk).join(',')}';
+    if (_lastEnsuredSelection == signature) return;
+    _lastEnsuredSelection = signature;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_horizontalScrollController.hasClients) return;
+      final BuildContext? cardContext =
+          _walletCardKeys[selectedPk]?.currentContext;
+      final RenderBox? viewportBox =
+          _viewportKey.currentContext?.findRenderObject() as RenderBox?;
+      final RenderBox? cardBox =
+          cardContext?.findRenderObject() as RenderBox?;
+      if (cardBox == null ||
+          viewportBox == null ||
+          !cardBox.hasSize ||
+          !viewportBox.hasSize) {
+        _lastEnsuredSelection = null;
+        return;
+      }
+      final Offset offset =
+          cardBox.localToGlobal(Offset.zero, ancestor: viewportBox);
+      final double left = offset.dx;
+      final double right = left + cardBox.size.width;
+      final double viewportWidth = viewportBox.size.width;
+      const double margin = 7.0;
+      double delta = 0;
+      if (left < margin) {
+        delta = left - margin;
+      } else if (right > viewportWidth - margin) {
+        delta = right - (viewportWidth - margin);
+      }
+      if (delta == 0) return;
+      final ScrollPosition position = _horizontalScrollController.position;
+      final double target = (position.pixels + delta)
+          .clamp(position.minScrollExtent, position.maxScrollExtent)
+          .toDouble();
+      if ((target - position.pixels).abs() > 0.5) {
+        _horizontalScrollController.jumpTo(target);
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -30,21 +106,29 @@ class HomePageWalletSwitcher extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsetsDirectional.only(bottom: 13.0),
         child: StreamBuilder<List<WalletWithDetails>>(
-          stream: database.watchAllWalletsWithDetails(
-              homePageWidgetDisplay: HomePageWidgetDisplay.WalletSwitcher),
+          stream: _walletsWatchStream(),
           builder: (context, snapshot) {
-            if (snapshot.hasData) {
+            final List<WalletWithDetails>? wallets =
+                snapshot.data ?? _lastWallets;
+            if (wallets != null) {
+              _lastWallets = wallets;
+              final String? selectedPk =
+                  Provider.of<SelectedWalletPk>(context).selectedWalletPk;
+              _ensureSelectedVisible(selectedPk, wallets);
               return SingleChildScrollView(
+                key: _viewportKey,
+                controller: _horizontalScrollController,
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    for (WalletWithDetails walletDetails in snapshot.data!)
-                      WalletEntry(
-                        selected: Provider.of<SelectedWalletPk>(context)
-                                .selectedWalletPk ==
-                            walletDetails.wallet.walletPk,
-                        walletWithDetails: walletDetails,
+                    for (WalletWithDetails walletDetails in wallets)
+                      KeyedSubtree(
+                        key: _walletCardKey(walletDetails.wallet.walletPk),
+                        child: WalletEntry(
+                          selected: selectedPk == walletDetails.wallet.walletPk,
+                          walletWithDetails: walletDetails,
+                        ),
                       ),
                     Stack(
                       children: [
@@ -273,6 +357,7 @@ class EditHomePagePinnedWalletsPopup extends StatelessWidget {
           return PopupFramework(
             title: "select-accounts".tr(),
             outsideExtraWidget: OutsideExtraWidgetIconButton(
+              tooltip: "edit-accounts".tr(),
               iconData: appStateSettings["outlinedIcons"]
                   ? Icons.edit_outlined
                   : Icons.edit_rounded,

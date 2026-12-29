@@ -1392,6 +1392,7 @@ class FinanceDatabase extends _$FinanceDatabase {
   // get the net total of the list of transactions that would come before a start date (i.e. total net at that point in time)
   // Used for net date banner total setting
   Stream<double?> watchTotalNetBeforeStartDateTransactionCategoryWithDay({
+
     required AllWallets allWallets,
     DateTime? start,
     required DateTime? end,
@@ -1408,13 +1409,16 @@ class FinanceDatabase extends _$FinanceDatabase {
     int? limit,
     Budget? budget,
   }) {
+    final AllWallets conversionWallets = snapshotAllWallets(allWallets);
+    final Map<String, dynamic> conversionSettings =
+        snapshotCurrencySettings();
     final $CategoriesTable subCategories = alias(categories, 'subCategories');
     final $ObjectivesTable objectiveLoans = alias(objectives, 'objectiveLoans');
 
     // the date, which acts as the end point and everything before this day is inclusive
     // for onlyShowBasedOnTimeRange, but we don't want to include this day
     List<Stream<double?>> mergedStreams = [];
-    for (TransactionWallet wallet in allWallets.list) {
+    for (TransactionWallet wallet in conversionWallets.list) {
       final totalAmt =
           transactions.amount.sum(filter: transactions.paid.equals(true));
       final query = selectOnly(transactions)
@@ -1484,7 +1488,7 @@ class FinanceDatabase extends _$FinanceDatabase {
       mergedStreams.add(query
           .map((row) =>
               (row.read(totalAmt) ?? 0) *
-              (amountRatioToPrimaryCurrency(allWallets, wallet.currency)))
+              (amountRatioToPrimaryCurrency(conversionWallets, wallet.currency, appStateSettingsPassed: conversionSettings)))
           .watchSingle());
     }
     return totalDoubleStream(mergedStreams);
@@ -2458,38 +2462,70 @@ class FinanceDatabase extends _$FinanceDatabase {
                   : w.name
                       .collate(Collate.noCase)
                       .like("%" + (searchFor) + "%"))))
-          ..orderBy([(w) => OrderingTerm.asc(w.order)]))
+          ..orderBy([
+            (w) => OrderingTerm.asc(w.order),
+            (w) => OrderingTerm.asc(w.walletPk),
+          ]))
         .join([
       leftOuterJoin(
           transactions, transactions.walletFk.equalsExp(wallets.walletPk)),
     ])
-      // ..where(transactions.walletFk.isNull() |
-      //     onlyShowIfFollowCustomPeriodCycle(
-      //         transactions, homePageWidgetDisplay != null,
-      //         cycleSettingsExtension: homePageWidgetDisplay ==
-      //                 HomePageWidgetDisplay.WalletSwitcher
-      //             ? "Wallets"
-      //             : homePageWidgetDisplay == HomePageWidgetDisplay.WalletList
-      //                 ? "WalletsList"
-      //                 : ""))
-      ..groupBy([
-        if (mergeLikeCurrencies)
-          wallets.currency.caseMatch<String>(
-            when: {const Constant('trl'): const Constant('try')},
-            orElse: wallets.currency,
-          )
-        else
-          wallets.walletPk,
-      ])
+      ..groupBy([wallets.walletPk])
       ..addColumns([totalCount, totalSpent]);
 
-    return query.watch().map((rows) => rows.map((row) {
-          return WalletWithDetails(
-            wallet: row.readTable(wallets),
-            numberTransactions: row.read(totalCount),
-            totalSpent: row.read(totalSpent),
-          );
-        }).toList());
+    return query.watch().map((rows) {
+      final List<WalletWithDetails> details = rows.map((row) {
+        return WalletWithDetails(
+          wallet: row.readTable(wallets),
+          numberTransactions: row.read(totalCount),
+          totalSpent: row.read(totalSpent),
+        );
+      }).toList();
+      if (!mergeLikeCurrencies) return details;
+
+      final Map<String, List<WalletWithDetails>> groups = {};
+      for (final detail in details) {
+        final code = currentCurrencyCode(detail.wallet.currency) ??
+            detail.wallet.currency ??
+            '';
+        groups.putIfAbsent(code, () => []).add(detail);
+      }
+      final List<WalletWithDetails> merged = [];
+      for (final entry in groups.entries) {
+        final group = entry.value
+          ..sort((a, b) {
+            final byOrder = a.wallet.order.compareTo(b.wallet.order);
+            if (byOrder != 0) return byOrder;
+            return a.wallet.walletPk.compareTo(b.wallet.walletPk);
+          });
+        final representative = group.first.wallet;
+        var maxDecimals = representative.decimals;
+        double summedSpent = 0;
+        var hasSpent = false;
+        var summedCount = 0;
+        for (final detail in group) {
+          if (detail.wallet.decimals > maxDecimals) {
+            maxDecimals = detail.wallet.decimals;
+          }
+          if (detail.totalSpent != null) {
+            hasSpent = true;
+            summedSpent += detail.totalSpent!;
+          }
+          summedCount += detail.numberTransactions ?? 0;
+        }
+        final normalizedCode =
+            entry.key.isEmpty ? representative.currency : entry.key;
+        merged.add(WalletWithDetails(
+          wallet: representative.copyWith(
+            currency: Value(normalizedCode),
+            decimals: maxDecimals,
+          ),
+          numberTransactions: summedCount,
+          totalSpent: hasSpent ? summedSpent : null,
+        ));
+      }
+      return merged;
+    });
   }
 
   Stream<List<ScannerTemplate>> watchAllScannerTemplates(
@@ -5863,12 +5899,16 @@ class FinanceDatabase extends _$FinanceDatabase {
   }
 
   Stream<double?> watchTotalOfCategoryLimitsInBudgetWithCategories({
+
     required AllWallets allWallets,
     required String budgetPk,
     required List<String>? categoryPks,
     required List<String>? categoryPksExclude,
     required bool isAbsoluteSpendingLimit,
   }) {
+    final AllWallets conversionWallets = snapshotAllWallets(allWallets);
+    final Map<String, dynamic> conversionSettings =
+        snapshotCurrencySettings();
     if (isAbsoluteSpendingLimit == false) {
       final totalAmt = categoryBudgetLimits.amount.sum();
       JoinedSelectStatement<$CategoryBudgetLimitsTable, CategoryBudgetLimit>
@@ -5888,7 +5928,7 @@ class FinanceDatabase extends _$FinanceDatabase {
       return query.map((row) => row.read(totalAmt)).watchSingleOrNull();
     } else {
       List<Stream<double?>> mergedStreams = [];
-      for (TransactionWallet wallet in allWallets.list) {
+      for (TransactionWallet wallet in conversionWallets.list) {
         final totalAmt = categoryBudgetLimits.amount.sum();
         JoinedSelectStatement<$CategoryBudgetLimitsTable, CategoryBudgetLimit>
             query;
@@ -5910,7 +5950,7 @@ class FinanceDatabase extends _$FinanceDatabase {
         mergedStreams.add(query
             .map(((row) =>
                 (row.read(totalAmt) ?? 0) *
-                (amountRatioToPrimaryCurrency(allWallets, wallet.currency))))
+                (amountRatioToPrimaryCurrency(conversionWallets, wallet.currency, appStateSettingsPassed: conversionSettings))))
             .watchSingle());
       }
 
@@ -5919,12 +5959,16 @@ class FinanceDatabase extends _$FinanceDatabase {
   }
 
   Stream<double?> watchTotalOfCategoryLimitsInBudgetWithSubCategories(
-      {required AllWallets allWallets,
+      {
+    required AllWallets allWallets,
       required String mainCategoryPk,
       required String budgetPk,
       required List<String>? categoryPks,
       required List<String>? categoryPksExclude,
       required bool isAbsoluteSpendingLimit}) {
+    final AllWallets conversionWallets = snapshotAllWallets(allWallets);
+    final Map<String, dynamic> conversionSettings =
+        snapshotCurrencySettings();
     if (isAbsoluteSpendingLimit == false) {
       final totalAmt = categoryBudgetLimits.amount.sum();
       JoinedSelectStatement<$CategoryBudgetLimitsTable, CategoryBudgetLimit>
@@ -5944,7 +5988,7 @@ class FinanceDatabase extends _$FinanceDatabase {
       return query.map((row) => row.read(totalAmt)).watchSingleOrNull();
     } else {
       List<Stream<double?>> mergedStreams = [];
-      for (TransactionWallet wallet in allWallets.list) {
+      for (TransactionWallet wallet in conversionWallets.list) {
         final totalAmt = categoryBudgetLimits.amount.sum();
         JoinedSelectStatement<$CategoryBudgetLimitsTable, CategoryBudgetLimit>
             query;
@@ -5966,7 +6010,7 @@ class FinanceDatabase extends _$FinanceDatabase {
         mergedStreams.add(query
             .map(((row) =>
                 (row.read(totalAmt) ?? 0) *
-                (amountRatioToPrimaryCurrency(allWallets, wallet.currency))))
+                (amountRatioToPrimaryCurrency(conversionWallets, wallet.currency, appStateSettingsPassed: conversionSettings))))
             .watchSingle());
       }
       return totalDoubleStream(mergedStreams);
@@ -5975,8 +6019,12 @@ class FinanceDatabase extends _$FinanceDatabase {
 
   Stream<double?> watchTotalAmountObjectiveLoan(
       AllWallets allWallets, Objective objective) {
+    final AllWallets conversionWallets = snapshotAllWallets(allWallets);
+    final Map<String, dynamic> conversionSettings =
+        snapshotCurrencySettings();
+
     List<Stream<double?>> mergedStreams = [];
-    for (TransactionWallet wallet in allWallets.list) {
+    for (TransactionWallet wallet in conversionWallets.list) {
       final totalAmt =
           transactions.amount.sum(filter: transactions.paid.equals(true));
       JoinedSelectStatement<$TransactionsTable, Transaction> query;
@@ -5990,7 +6038,7 @@ class FinanceDatabase extends _$FinanceDatabase {
       mergedStreams.add(query
           .map(((row) =>
               (row.read(totalAmt) ?? 0) *
-              (amountRatioToPrimaryCurrency(allWallets, wallet.currency))))
+              (amountRatioToPrimaryCurrency(conversionWallets, wallet.currency, appStateSettingsPassed: conversionSettings))))
           .watchSingle());
     }
     return totalDoubleStream(mergedStreams);
@@ -5998,8 +6046,12 @@ class FinanceDatabase extends _$FinanceDatabase {
 
   Stream<double?> watchTotalTowardsObjective(
       AllWallets allWallets, Objective objective) {
+    final AllWallets conversionWallets = snapshotAllWallets(allWallets);
+    final Map<String, dynamic> conversionSettings =
+        snapshotCurrencySettings();
+
     List<Stream<double?>> mergedStreams = [];
-    for (TransactionWallet wallet in allWallets.list) {
+    for (TransactionWallet wallet in conversionWallets.list) {
       final totalAmt =
           transactions.amount.sum(filter: transactions.paid.equals(true));
       JoinedSelectStatement<$TransactionsTable, Transaction> query;
@@ -6014,7 +6066,7 @@ class FinanceDatabase extends _$FinanceDatabase {
       mergedStreams.add(query
           .map(((row) =>
               (row.read(totalAmt) ?? 0) *
-              (amountRatioToPrimaryCurrency(allWallets, wallet.currency))))
+              (amountRatioToPrimaryCurrency(conversionWallets, wallet.currency, appStateSettingsPassed: conversionSettings))))
           .watchSingle());
     }
     return totalDoubleStream(mergedStreams);
@@ -6022,8 +6074,12 @@ class FinanceDatabase extends _$FinanceDatabase {
 
   Future<double?> getTotalTowardsObjective(AllWallets allWallets,
       String objectivePk, ObjectiveType objectiveType) async {
+    final AllWallets conversionWallets = snapshotAllWallets(allWallets);
+    final Map<String, dynamic> conversionSettings =
+        snapshotCurrencySettings();
+
     double totalAmount = 0;
-    for (TransactionWallet wallet in allWallets.list) {
+    for (TransactionWallet wallet in conversionWallets.list) {
       final totalAmt =
           transactions.amount.sum(filter: transactions.paid.equals(true));
       JoinedSelectStatement<$TransactionsTable, Transaction> query;
@@ -6040,7 +6096,7 @@ class FinanceDatabase extends _$FinanceDatabase {
       totalAmount += await query
           .map(((row) =>
               (row.read(totalAmt) ?? 0) *
-              (amountRatioToPrimaryCurrency(allWallets, wallet.currency))))
+              (amountRatioToPrimaryCurrency(conversionWallets, wallet.currency, appStateSettingsPassed: conversionSettings))))
           .getSingle();
     }
     return totalAmount;
@@ -6048,8 +6104,12 @@ class FinanceDatabase extends _$FinanceDatabase {
 
   Stream<double?> watchTotalSpentGivenList(
       AllWallets allWallets, List<String> transactionPks) {
+    final AllWallets conversionWallets = snapshotAllWallets(allWallets);
+    final Map<String, dynamic> conversionSettings =
+        snapshotCurrencySettings();
+
     List<Stream<double?>> mergedStreams = [];
-    for (TransactionWallet wallet in allWallets.list) {
+    for (TransactionWallet wallet in conversionWallets.list) {
       final totalAmt = transactions.amount.sum();
       JoinedSelectStatement<$TransactionsTable, Transaction> query;
 
@@ -6062,7 +6122,7 @@ class FinanceDatabase extends _$FinanceDatabase {
       mergedStreams.add(query
           .map(((row) =>
               (row.read(totalAmt) ?? 0) *
-              (amountRatioToPrimaryCurrency(allWallets, wallet.currency))))
+              (amountRatioToPrimaryCurrency(conversionWallets, wallet.currency, appStateSettingsPassed: conversionSettings))))
           .watchSingle());
     }
 
@@ -6071,7 +6131,8 @@ class FinanceDatabase extends _$FinanceDatabase {
 
   // get total amount spent in each day
   Stream<double?> watchTotalSpentInTimeRangeFromCategories(
-      {required AllWallets allWallets,
+      {
+    required AllWallets allWallets,
       required DateTime start,
       required DateTime end,
       required List<String>? categoryFks,
@@ -6081,10 +6142,13 @@ class FinanceDatabase extends _$FinanceDatabase {
       bool allCashFlow = false,
       String? onlyShowTransactionsBelongingToBudgetPk,
       Budget? budget}) {
+    final AllWallets conversionWallets = snapshotAllWallets(allWallets);
+    final Map<String, dynamic> conversionSettings =
+        snapshotCurrencySettings();
     DateTime startDate = start.justDay();
     DateTime endDate = end.justDay();
     List<Stream<double?>> mergedStreams = [];
-    for (TransactionWallet wallet in allWallets.list) {
+    for (TransactionWallet wallet in conversionWallets.list) {
       final totalAmt =
           transactions.amount.sum(filter: transactions.paid.equals(true));
 
@@ -6113,7 +6177,7 @@ class FinanceDatabase extends _$FinanceDatabase {
       mergedStreams.add(query
           .map(((row) =>
               (row.read(totalAmt) ?? 0) *
-              (amountRatioToPrimaryCurrency(allWallets, wallet.currency))))
+              (amountRatioToPrimaryCurrency(conversionWallets, wallet.currency, appStateSettingsPassed: conversionSettings))))
           .watchSingle());
     }
     return totalDoubleStream(mergedStreams);
@@ -6468,11 +6532,15 @@ class FinanceDatabase extends _$FinanceDatabase {
     DateTime end,
     String budgetPk,
   ) {
+    final AllWallets conversionWallets = snapshotAllWallets(allWallets);
+    final Map<String, dynamic> conversionSettings =
+        snapshotCurrencySettings();
+
     DateTime startDate = start.justDay();
     DateTime endDate = end.justDay();
 
     List<Stream<double?>> mergedStreams = [];
-    for (TransactionWallet wallet in allWallets.list) {
+    for (TransactionWallet wallet in conversionWallets.list) {
       final totalAmt =
           transactions.amount.sum(filter: transactions.paid.equals(true));
       JoinedSelectStatement<$TransactionsTable, Transaction> query =
@@ -6495,7 +6563,7 @@ class FinanceDatabase extends _$FinanceDatabase {
       mergedStreams.add(query
           .map(((row) =>
               (row.read(totalAmt) ?? 0) *
-              (amountRatioToPrimaryCurrency(allWallets, wallet.currency))))
+              (amountRatioToPrimaryCurrency(conversionWallets, wallet.currency, appStateSettingsPassed: conversionSettings))))
           .watchSingleOrNull());
     }
 
@@ -6510,11 +6578,15 @@ class FinanceDatabase extends _$FinanceDatabase {
       List<String>? categoryFksExclude,
       String userEmail,
       String onlyShowTransactionsBelongingToBudgetPk,
-      {bool allTime = false}) {
+      {
+    bool allTime = false}) {
+    final AllWallets conversionWallets = snapshotAllWallets(allWallets);
+    final Map<String, dynamic> conversionSettings =
+        snapshotCurrencySettings();
     DateTime startDate = start.justDay();
     DateTime endDate = end.justDay();
     List<Stream<double?>> mergedStreams = [];
-    for (TransactionWallet wallet in allWallets.list) {
+    for (TransactionWallet wallet in conversionWallets.list) {
       final totalAmt =
           transactions.amount.sum(filter: transactions.paid.equals(true));
       JoinedSelectStatement<$TransactionsTable, Transaction> query;
@@ -6534,7 +6606,7 @@ class FinanceDatabase extends _$FinanceDatabase {
       mergedStreams.add(query
           .map(((row) =>
               (row.read(totalAmt) ?? 0) *
-              (amountRatioToPrimaryCurrency(allWallets, wallet.currency))))
+              (amountRatioToPrimaryCurrency(conversionWallets, wallet.currency, appStateSettingsPassed: conversionSettings))))
           .watchSingleOrNull());
     }
     return totalDoubleStream(mergedStreams);
@@ -6871,6 +6943,7 @@ class FinanceDatabase extends _$FinanceDatabase {
   }
 
   Stream<double?> watchTotalOfBudget({
+
     required AllWallets allWallets,
     required DateTime start,
     required DateTime end,
@@ -6891,11 +6964,14 @@ class FinanceDatabase extends _$FinanceDatabase {
     DateTimeRange? forcedDateTimeRange,
     bool paidOnly = true,
   }) {
+    final AllWallets conversionWallets = snapshotAllWallets(allWallets);
+    final Map<String, dynamic> conversionSettings =
+        snapshotCurrencySettings();
     DateTime startDate = start.justDay();
     DateTime endDate = end.justDay();
     // we have to convert currencies to account for all wallets
     List<Stream<double?>> mergedStreams = [];
-    for (TransactionWallet wallet in allWallets.list) {
+    for (TransactionWallet wallet in conversionWallets.list) {
       if (walletPks != null && walletPks.contains(wallet.walletPk) == false)
         continue;
       final totalAmt = transactions.amount.sum(
@@ -6928,7 +7004,7 @@ class FinanceDatabase extends _$FinanceDatabase {
       mergedStreams.add(query
           .map((row) =>
               (row.read(totalAmt) ?? 0) *
-              (amountRatioToPrimaryCurrency(allWallets, wallet.currency)))
+              (amountRatioToPrimaryCurrency(conversionWallets, wallet.currency, appStateSettingsPassed: conversionSettings)))
           .watchSingle());
     }
     return totalDoubleStream(mergedStreams);
@@ -6939,6 +7015,7 @@ class FinanceDatabase extends _$FinanceDatabase {
   // print(snapshot.data![0].rawData.data["c" + (snapshot.data![0].rawData.data.length).toString()]);
   Stream<List<CategoryWithTotal>>
       watchTotalSpentInEachCategoryInTimeRangeFromCategories({
+
     required AllWallets allWallets,
     required DateTime start,
     required DateTime end,
@@ -6962,11 +7039,14 @@ class FinanceDatabase extends _$FinanceDatabase {
     DateTimeRange? forcedDateTimeRange,
     bool paidOnly = true,
   }) {
+    final AllWallets conversionWallets = snapshotAllWallets(allWallets);
+    final Map<String, dynamic> conversionSettings =
+        snapshotCurrencySettings();
     DateTime startDate = start.justDay();
     DateTime endDate = end.justDay();
     List<Stream<List<CategoryWithTotal>>> mergedStreams = [];
 
-    for (TransactionWallet wallet in allWallets.list) {
+    for (TransactionWallet wallet in conversionWallets.list) {
       if (walletPks != null && walletPks.contains(wallet.walletPk) == false)
         continue;
       final totalAmt = transactions.amount.sum(
@@ -7037,7 +7117,7 @@ class FinanceDatabase extends _$FinanceDatabase {
             row.readTableOrNull(categoryBudgetLimits);
 
         final double? total = (row.read(totalAmt) ?? 0) *
-            (amountRatioToPrimaryCurrency(allWallets, wallet.currency));
+            (amountRatioToPrimaryCurrency(conversionWallets, wallet.currency, appStateSettingsPassed: conversionSettings));
         final int? transactionCount = row.read(totalCount);
         return CategoryWithTotal(
             category: category,
@@ -7083,6 +7163,7 @@ class FinanceDatabase extends _$FinanceDatabase {
   }
 
   Stream<TotalWithCount?> watchTotalWithCountOfWallet({
+
     bool? isIncome = null,
     DateTime? startDate,
     required AllWallets allWallets,
@@ -7094,9 +7175,12 @@ class FinanceDatabase extends _$FinanceDatabase {
     bool onlyIncomeAndExpense = false, //Remove loan and balance corrections
     bool useAbsoluteSum = false,
   }) {
+    final AllWallets conversionWallets = snapshotAllWallets(allWallets);
+    final Map<String, dynamic> conversionSettings =
+        snapshotCurrencySettings();
     // we have to convert currencies to account for all wallets
     List<Stream<TotalWithCount?>> mergedStreams = [];
-    for (TransactionWallet wallet in allWallets.list) {
+    for (TransactionWallet wallet in conversionWallets.list) {
       final totalAmt = useAbsoluteSum
           ? transactions.amount
               .abs()
@@ -7131,7 +7215,7 @@ class FinanceDatabase extends _$FinanceDatabase {
       mergedStreams.add(query
           .map((row) => TotalWithCount(
               total: (row.read(totalAmt) ?? 0) *
-                  (amountRatioToPrimaryCurrency(allWallets, wallet.currency)),
+                  (amountRatioToPrimaryCurrency(conversionWallets, wallet.currency, appStateSettingsPassed: conversionSettings)),
               count: row.read(totalCount) ?? 0))
           .watchSingle());
     }
@@ -7161,6 +7245,7 @@ class FinanceDatabase extends _$FinanceDatabase {
   }
 
   Stream<TotalWithCount?> watchTotalWithCountOfUpcomingOverdue({
+
     required AllWallets allWallets,
     required bool? isOverdueTransactions,
     String? searchString,
@@ -7169,8 +7254,11 @@ class FinanceDatabase extends _$FinanceDatabase {
     SearchFilters? searchFilters,
     DateTimeRange? forcedDateTimeRange,
   }) {
+    final AllWallets conversionWallets = snapshotAllWallets(allWallets);
+    final Map<String, dynamic> conversionSettings =
+        snapshotCurrencySettings();
     List<Stream<TotalWithCount?>> mergedStreams = [];
-    for (TransactionWallet wallet in allWallets.list) {
+    for (TransactionWallet wallet in conversionWallets.list) {
       final totalAmt = transactions.amount.sum();
       final totalCount = transactions.transactionPk.count();
       final $CategoriesTable subCategories = alias(categories, 'subCategories');
@@ -7224,7 +7312,7 @@ class FinanceDatabase extends _$FinanceDatabase {
       mergedStreams.add(query
           .map((row) => TotalWithCount(
               total: (row.read(totalAmt) ?? 0) *
-                  (amountRatioToPrimaryCurrency(allWallets, wallet.currency)),
+                  (amountRatioToPrimaryCurrency(conversionWallets, wallet.currency, appStateSettingsPassed: conversionSettings)),
               count: row.read(totalCount) ?? 0))
           .watchSingle());
     }
@@ -7242,6 +7330,7 @@ class FinanceDatabase extends _$FinanceDatabase {
 
   // Related query: watchTotalWithCountOfCreditDebtLongTermLoansOffset
   Stream<TotalWithCount?> watchTotalWithCountOfCreditDebt({
+
     required AllWallets allWallets,
     required bool? isCredit,
     String? searchString,
@@ -7254,8 +7343,11 @@ class FinanceDatabase extends _$FinanceDatabase {
     // Only apply selectedTab when searching
     required int? selectedTab,
   }) {
+    final AllWallets conversionWallets = snapshotAllWallets(allWallets);
+    final Map<String, dynamic> conversionSettings =
+        snapshotCurrencySettings();
     List<Stream<TotalWithCount?>> mergedStreams = [];
-    for (TransactionWallet wallet in allWallets.list) {
+    for (TransactionWallet wallet in conversionWallets.list) {
       final totalAmt = transactions.amount.sum();
       final totalCount = transactions.transactionPk.count();
       final $CategoriesTable subCategories = alias(categories, 'subCategories');
@@ -7331,7 +7423,7 @@ class FinanceDatabase extends _$FinanceDatabase {
         // print(row.rawData.data);
         return TotalWithCount(
             total: (row.read(totalAmt) ?? 0) *
-                (amountRatioToPrimaryCurrency(allWallets, wallet.currency)),
+                (amountRatioToPrimaryCurrency(conversionWallets, wallet.currency, appStateSettingsPassed: conversionSettings)),
             count: row.read(totalCount) ?? 0);
       }).watchSingle());
     }
@@ -7340,6 +7432,7 @@ class FinanceDatabase extends _$FinanceDatabase {
 
   // Related query: watchTotalWithCountOfCreditDebt
   Stream<TotalWithCount?> watchTotalWithCountOfCreditDebtLongTermLoansOffset({
+
     required AllWallets allWallets,
     required bool? isCredit,
     String? searchString,
@@ -7352,8 +7445,11 @@ class FinanceDatabase extends _$FinanceDatabase {
     // Only apply selectedTab when searching
     required int? selectedTab,
   }) {
+    final AllWallets conversionWallets = snapshotAllWallets(allWallets);
+    final Map<String, dynamic> conversionSettings =
+        snapshotCurrencySettings();
     List<Stream<TotalWithCount?>> mergedStreams = [];
-    for (TransactionWallet wallet in allWallets.list) {
+    for (TransactionWallet wallet in conversionWallets.list) {
       // Add the total offsets of objective amounts
       Expression<double> totalAmtObjective = objectives.amount.sum();
       Expression<bool> objectiveIncome = objectives.income;
@@ -7385,7 +7481,7 @@ class FinanceDatabase extends _$FinanceDatabase {
         return TotalWithCount(
             total: (row.read(totalAmtObjective) ?? 0).abs() *
                 ((row.read(objectiveIncome) ?? true) ? -1 : 1) *
-                (amountRatioToPrimaryCurrency(allWallets, wallet.currency)),
+                (amountRatioToPrimaryCurrency(conversionWallets, wallet.currency, appStateSettingsPassed: conversionSettings)),
             count: 0);
       }).watchSingle());
     }
@@ -7424,14 +7520,18 @@ class FinanceDatabase extends _$FinanceDatabase {
   }
 
   Stream<TotalWithCount?> watchTotalCountOfTransactionsWithSearchFilters({
+
     required AllWallets allWallets,
     SearchFilters? searchFilters,
     DateTimeRange? forcedDateTimeRange,
     bool followCustomPeriodCycle = false,
     String? cycleSettingsExtension = "",
   }) {
+    final AllWallets conversionWallets = snapshotAllWallets(allWallets);
+    final Map<String, dynamic> conversionSettings =
+        snapshotCurrencySettings();
     List<Stream<TotalWithCount?>> mergedStreams = [];
-    for (TransactionWallet wallet in allWallets.list) {
+    for (TransactionWallet wallet in conversionWallets.list) {
       final totalAmt = transactions.amount.sum();
       final totalCount = transactions.transactionPk.count();
       final $CategoriesTable subCategories = alias(categories, 'subCategories');
@@ -7468,7 +7568,7 @@ class FinanceDatabase extends _$FinanceDatabase {
         // print(row.rawData.data);
         return TotalWithCount(
             total: (row.read(totalAmt) ?? 0) *
-                (amountRatioToPrimaryCurrency(allWallets, wallet.currency)),
+                (amountRatioToPrimaryCurrency(conversionWallets, wallet.currency, appStateSettingsPassed: conversionSettings)),
             count: row.read(totalCount) ?? 0);
       }).watchSingle());
     }
@@ -7593,15 +7693,19 @@ class FinanceDatabase extends _$FinanceDatabase {
 
   // Related query: watchTotalNetBeforeStartDateTransactionCategoryWithDay
   Stream<double?> watchTotalNetBeforeStartDate({
+
     required SearchFilters? searchFilters,
     required AllWallets allWallets,
     required DateTime startDate,
     required bool? isIncome,
   }) {
+    final AllWallets conversionWallets = snapshotAllWallets(allWallets);
+    final Map<String, dynamic> conversionSettings =
+        snapshotCurrencySettings();
     // the date, which acts as the end point and everything before this day is inclusive
     // for onlyShowBasedOnTimeRange, but we don't want to include this day
     List<Stream<double?>> mergedStreams = [];
-    for (TransactionWallet wallet in allWallets.list) {
+    for (TransactionWallet wallet in conversionWallets.list) {
       final totalAmt =
           transactions.amount.sum(filter: transactions.paid.equals(true));
       final query = selectOnly(transactions)
@@ -7626,7 +7730,7 @@ class FinanceDatabase extends _$FinanceDatabase {
       mergedStreams.add(query
           .map((row) =>
               (row.read(totalAmt) ?? 0) *
-              (amountRatioToPrimaryCurrency(allWallets, wallet.currency)))
+              (amountRatioToPrimaryCurrency(conversionWallets, wallet.currency, appStateSettingsPassed: conversionSettings)))
           .watchSingle());
     }
     return totalDoubleStream(mergedStreams);
@@ -7668,6 +7772,7 @@ class FinanceDatabase extends _$FinanceDatabase {
     bool? isIncome,
     List<BudgetTransactionFilters>? budgetTransactionFilters,
     List<String>? memberTransactionFilters, {
+
     String? member,
     String? onlyShowTransactionsBelongingToBudgetPk,
     Budget? budget,
@@ -7677,12 +7782,16 @@ class FinanceDatabase extends _$FinanceDatabase {
     String cycleSettingsExtension = "",
     SearchFilters? searchFilters,
     DateTimeRange? forcedDateTimeRange,
+    Map<String, dynamic>? appStateSettingsPassed,
   }) {
+    final AllWallets conversionWallets = snapshotAllWallets(allWallets);
+    final Map<String, dynamic> conversionSettings =
+        snapshotCurrencySettings(appStateSettingsPassed);
     // the date, which acts as the end point and everything before this day is inclusive
     // for onlyShowBasedOnTimeRange, but we don't want to include this day
     DateTime startDate = start.justDay(dayOffset: -1);
     List<Stream<double?>> mergedStreams = [];
-    for (TransactionWallet wallet in allWallets.list) {
+    for (TransactionWallet wallet in conversionWallets.list) {
       final totalAmt = transactions.amount.sum(
           filter:
               evaluateIfNull(transactions.paid.equals(true), isPaidOnly, true));
@@ -7720,7 +7829,7 @@ class FinanceDatabase extends _$FinanceDatabase {
       mergedStreams.add(query
           .map((row) =>
               (row.read(totalAmt) ?? 0) *
-              (amountRatioToPrimaryCurrency(allWallets, wallet.currency)))
+              (amountRatioToPrimaryCurrency(conversionWallets, wallet.currency, appStateSettingsPassed: conversionSettings)))
           .watchSingle());
     }
     return totalDoubleStream(mergedStreams);

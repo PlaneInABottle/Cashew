@@ -4,6 +4,7 @@ import 'package:budget/struct/currencyFunctions.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:budget/widgets/openBottomSheet.dart';
 import 'package:budget/widgets/textWidgets.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:budget/colors.dart';
@@ -24,6 +25,7 @@ class _LineChart extends StatefulWidget {
     this.extraLeftPaddingIfSmall = 0,
     this.colors = const [],
     this.amountBefore = 0,
+    this.dataIdentity,
     Key? key,
   }) : super(key: key);
 
@@ -39,6 +41,11 @@ class _LineChart extends StatefulWidget {
   final bool enableTouch;
   final double extraLeftPaddingIfSmall;
   final double amountBefore;
+  // Changing this identity swaps the underlying chart immediately instead of
+  // tweening the previous series into the new one (for example across a
+  // currency switch). The reveal state lives in this widget's State and is
+  // intentionally preserved.
+  final Object? dataIdentity;
 
   @override
   State<_LineChart> createState() => _LineChartState();
@@ -135,6 +142,7 @@ class _LineChartState extends State<_LineChart> {
       getIsFullScreen(context),
       measureCurrencyStringExtraWidth(allWallets),
       appStateSettings["removeZeroTransactionEntries"] == true,
+      widget.dataIdentity,
     ]);
     if (_cachedData == null || _cachedDataKey != key) {
       _cachedData = data;
@@ -155,6 +163,9 @@ class _LineChartState extends State<_LineChart> {
         child: RepaintBoundary(
           child: LineChart(
             _resolveData(context, allWallets),
+            key: widget.dataIdentity == null
+                ? null
+                : ValueKey<Object>(widget.dataIdentity!),
             duration: reduceMotion
                 ? Duration.zero
                 : const Duration(milliseconds: 400),
@@ -286,9 +297,7 @@ class _LineChartState extends State<_LineChart> {
                     textAlign: TextAlign.center,
                     fontSize: 13,
                     text: text,
-                    textColor: dynamicPastel(context, widget.color,
-                            amount: 0.8, inverse: true)
-                        .withOpacity(0.5),
+                    textColor: getColor(context, "textLight"),
                   ),
                 ),
               );
@@ -331,9 +340,7 @@ class _LineChartState extends State<_LineChart> {
                     textAlign: TextAlign.end,
                     text: getWordedNumber(context,
                         Provider.of<AllWallets>(context, listen: false), value),
-                    textColor: dynamicPastel(context, widget.color,
-                            amount: 0.5, inverse: true)
-                        .withOpacity(0.3),
+                    textColor: getColor(context, "textLight"),
                     fontSize: 13,
                   ),
                 ),
@@ -642,6 +649,7 @@ class LineChartWrapper extends StatelessWidget {
     this.keepHorizontalLineInView = false,
     this.extraLeftPaddingIfSmall = 0,
     this.amountBefore = 0,
+    this.dataIdentity,
     Key? key,
   }) : super(key: key);
 
@@ -656,6 +664,7 @@ class LineChartWrapper extends StatelessWidget {
   final bool keepHorizontalLineInView;
   final double extraLeftPaddingIfSmall;
   final double amountBefore;
+  final Object? dataIdentity;
 
   List<List<Pair>> filterPointsList(List<List<Pair>> pointsList) {
     List<List<Pair>> pointsOut = [];
@@ -776,24 +785,31 @@ class LineChartWrapper extends StatelessWidget {
       // minPair.y = minPair.y - 1;
       // maxPair.x = maxPair.x + 1;
     }
-    return ClipRect(
-      child: Container(
-        // Left padding is omitted and added in the reserved size of the side titles
-        margin: EdgeInsets.only(bottom: 12, top: 18, right: 7),
-        height: MediaQuery.sizeOf(context).width > 700 ? 300 : 175,
-        child: _LineChart(
-          spots: convertPoints(filterPointsList(points)),
-          maxPair: maxPair,
-          minPair: minPair,
-          color: color == null ? Theme.of(context).colorScheme.primary : color!,
-          isCurved: isCurved,
-          endDate: endDate,
-          verticalLineAt: verticalLineAt,
-          horizontalLineAt: horizontalLineAt,
-          enableTouch: enableTouch,
-          colors: colors,
-          extraLeftPaddingIfSmall: extraLeftPaddingIfSmall,
-          amountBefore: amountBefore,
+    return Semantics(
+      container: true,
+      label: "spending-graph".tr(),
+      excludeSemantics: true,
+      child: ClipRect(
+        child: Container(
+          // Left padding is omitted and added in the reserved size of the side titles
+          margin: EdgeInsets.only(bottom: 12, top: 18, right: 7),
+          height: MediaQuery.sizeOf(context).width > 700 ? 300 : 175,
+          child: _LineChart(
+            spots: convertPoints(filterPointsList(points)),
+            maxPair: maxPair,
+            minPair: minPair,
+            color:
+                color == null ? Theme.of(context).colorScheme.primary : color!,
+            isCurved: isCurved,
+            endDate: endDate,
+            verticalLineAt: verticalLineAt,
+            horizontalLineAt: horizontalLineAt,
+            enableTouch: enableTouch,
+            colors: colors,
+            extraLeftPaddingIfSmall: extraLeftPaddingIfSmall,
+            amountBefore: amountBefore,
+            dataIdentity: dataIdentity,
+          ),
         ),
       ),
     );

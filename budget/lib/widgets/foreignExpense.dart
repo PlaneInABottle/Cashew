@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:budget/struct/currencyFunctions.dart';
+import 'package:budget/struct/currencyLocalization.dart';
 import 'package:budget/struct/foreignExpense.dart';
 import 'package:budget/struct/moneyFormat.dart';
 import 'package:budget/struct/settings.dart';
@@ -52,12 +53,8 @@ String _normalizeCurrency(String currency) {
 String _localeCode(BuildContext context) =>
     Localizations.localeOf(context).toLanguageTag();
 
-String _currencyName(String currency) {
-  final info = currenciesJSON[_normalizeCurrency(currency)];
-  if (info is! Map) return '';
-  final name = info['Currency']?.toString().trim();
-  if (name != null && name.isNotEmpty) return name;
-  return info['CountryName']?.toString().trim() ?? '';
+String _currencyName(String currency, String localeCode) {
+  return localizedCurrencyName(currency, localeCode: localeCode);
 }
 
 String _formatMoneyWithCode(
@@ -105,7 +102,11 @@ String _rateLine(
   double rate,
   String walletCurrency,
 ) {
-  final rateText = _formatNumber(context, rate, minFraction: 2, maxFraction: 6);
+  final rateText = formatExchangeRateValue(
+    rate,
+    localeCode: _localeCode(context),
+    minimumFractionDigits: 2,
+  );
   return '1 ${foreignCurrency.toUpperCase()} = $rateText '
       '${walletCurrency.toUpperCase()}';
 }
@@ -375,9 +376,7 @@ class _ForeignExpenseSectionState extends State<ForeignExpenseSection> {
           style: TextButton.styleFrom(
             foregroundColor: Theme.of(context).colorScheme.primary,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            minimumSize: const Size(0, 38),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            visualDensity: VisualDensity.compact,
+            minimumSize: const Size(0, 48),
             textStyle: Theme.of(context).textTheme.labelLarge,
           ),
         ),
@@ -424,7 +423,8 @@ class _ForeignExpenseCard extends StatelessWidget {
       expense.foreignCurrency,
       foreignAmountDisplayDecimals(expense.foreignAmount, decimals),
     );
-    final currencyName = _currencyName(expense.foreignCurrency);
+    final currencyName =
+        _currencyName(expense.foreignCurrency, _localeCode(context));
     final walletLabel = expense.confirmed
         ? 'fx-confirmed-wallet'.tr()
         : 'fx-estimated-wallet'.tr();
@@ -506,12 +506,11 @@ class _ForeignExpenseCard extends StatelessWidget {
                       expanded ? Icons.expand_less : Icons.expand_more,
                     ),
                     color: scheme.onSurfaceVariant,
-                    visualDensity: VisualDensity.compact,
                     constraints: const BoxConstraints(
-                      minWidth: 40,
-                      minHeight: 40,
+                      minWidth: 48,
+                      minHeight: 48,
                     ),
-                    padding: const EdgeInsets.all(6),
+                    padding: const EdgeInsets.all(8),
                   ),
                 ],
               ),
@@ -546,10 +545,8 @@ class _ForeignExpenseCard extends StatelessWidget {
                             label: Text('fx-enter-bank'.tr()),
                             style: TextButton.styleFrom(
                               padding: const EdgeInsets.symmetric(
-                                  horizontal: 8, vertical: 4),
-                              minimumSize: const Size(0, 36),
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              visualDensity: VisualDensity.compact,
+                                  horizontal: 8, vertical: 8),
+                              minimumSize: const Size(0, 48),
                             ),
                           ),
                         ),
@@ -1328,7 +1325,7 @@ class _ForeignExpenseEditorState extends State<_ForeignExpenseEditor> {
                           icon: const Icon(Icons.clear, size: 16),
                           label: Text('fx-clear'.tr()),
                           style: TextButton.styleFrom(
-                            visualDensity: VisualDensity.compact,
+                            minimumSize: const Size(0, 48),
                           ),
                         ),
                       ),
@@ -1400,9 +1397,6 @@ class _ForeignExpenseEditorState extends State<_ForeignExpenseEditor> {
                                 Checkbox(
                                   key: _changeOriginalCheckboxKey,
                                   value: _confirmOriginalChange,
-                                  visualDensity: VisualDensity.compact,
-                                  materialTapTargetSize:
-                                      MaterialTapTargetSize.shrinkWrap,
                                   onChanged: (value) => setState(() {
                                     _confirmOriginalChange = value ?? false;
                                   }),
@@ -1415,9 +1409,17 @@ class _ForeignExpenseEditorState extends State<_ForeignExpenseEditor> {
                                       _confirmOriginalChange =
                                           !_confirmOriginalChange;
                                     }),
-                                    child: Text(
-                                      'fx-change-original-confirm'.tr(),
-                                      style: textTheme.bodyMedium,
+                                    child: ConstrainedBox(
+                                      constraints:
+                                          const BoxConstraints(minHeight: 48),
+                                      child: Align(
+                                        alignment:
+                                            AlignmentDirectional.centerStart,
+                                        child: Text(
+                                          'fx-change-original-confirm'.tr(),
+                                          style: textTheme.bodyMedium,
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -1502,7 +1504,9 @@ class _CurrencySelector extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final textTheme = theme.textTheme;
-    final name = currency == null ? '' : _currencyName(currency!);
+    final name = currency == null
+        ? ''
+        : _currencyName(currency!, _localeCode(context));
     final label = currency == null
         ? 'fx-choose-currency'.tr()
         : (name.isEmpty
@@ -1750,17 +1754,7 @@ class _CurrencyPickerSheetState extends State<_CurrencyPickerSheet> {
     final keys = currenciesJSON.keys.where((key) {
       if (_isExcluded(key)) return false;
       if (query.isEmpty) return true;
-      final info = currenciesJSON[key];
-      final fields = <String>[
-        key,
-        if (info is Map) ...[
-          info['Code']?.toString() ?? '',
-          info['Currency']?.toString() ?? '',
-          info['CountryName']?.toString() ?? '',
-          info['Symbol']?.toString() ?? '',
-        ],
-      ];
-      return fields.any((field) => field.toLowerCase().contains(query));
+      return currencyMatchesSearch(key, _query);
     }).toList();
     keys.sort((a, b) {
       final aCode = _currencyCode(a);
@@ -1870,10 +1864,10 @@ class _CurrencyPickerSheetState extends State<_CurrencyPickerSheet> {
                         final key = keys[index];
                         final info = currenciesJSON[key];
                         final code = _currencyCode(key);
-                        final name = (info is Map
-                                ? info['Currency']?.toString().trim()
-                                : null) ??
-                            '';
+                        final name = localizedCurrencyName(
+                          key,
+                          localeCode: _localeCode(context),
+                        );
                         final country = (info is Map
                                 ? info['CountryName']?.toString().trim()
                                 : null) ??

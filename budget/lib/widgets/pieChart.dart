@@ -10,6 +10,7 @@ import 'package:budget/widgets/navigationSidebar.dart';
 import 'package:budget/widgets/pinWheelReveal.dart';
 import 'package:budget/widgets/textWidgets.dart';
 import 'package:budget/functions.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
@@ -284,16 +285,21 @@ class PieChartDisplayState extends State<PieChartDisplay> {
     final Duration transition =
         reduceMotion ? Duration.zero : const Duration(milliseconds: 400);
     final PieChartData pieChartData = _pieChartDataFor(context);
-    return PinWheelReveal(
-      delay: Duration.zero,
-      duration: transition,
-      curve: Curves.easeOutCubic,
-      child: RepaintBoundary(
-        child: PieChart(
-          pieChartData,
-          swapAnimationDuration: transition,
-          swapAnimationCurve:
-              reduceMotion ? Curves.linear : Curves.easeOutCubic,
+    return Semantics(
+      container: true,
+      label: "pie-chart".tr(),
+      excludeSemantics: true,
+      child: PinWheelReveal(
+        delay: Duration.zero,
+        duration: transition,
+        curve: Curves.easeOutCubic,
+        child: RepaintBoundary(
+          child: PieChart(
+            pieChartData,
+            swapAnimationDuration: transition,
+            swapAnimationCurve:
+                reduceMotion ? Curves.linear : Curves.easeOutCubic,
+          ),
         ),
       ),
     );

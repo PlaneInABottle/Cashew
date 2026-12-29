@@ -25,6 +25,16 @@ import 'package:budget/widgets/framework/popupFramework.dart';
 import 'package:budget/pages/activityPage.dart';
 
 Map<String, dynamic> appStateSettings = {};
+final ValueNotifier<int> currencySettingsVersion = ValueNotifier<int>(0);
+Future<void> _settingsPersistenceQueue = Future<void>.value();
+
+Future<bool> _persistAppSettings(String encoded) {
+  final Future<bool> write = _settingsPersistenceQueue
+      .then((_) => sharedPreferences.setString('userSettings', encoded));
+  _settingsPersistenceQueue = write.then<void>((_) {}, onError: (_) {});
+  return write;
+}
+
 bool isDatabaseCorrupted = false;
 String databaseCorruptedError = "";
 bool isDatabaseImportedOnThisSession = false;
@@ -208,8 +218,13 @@ Future<bool> updateSettings(
   bool isChanged = appStateSettings[setting] != value;
 
   appStateSettings[setting] = value;
-  await sharedPreferences.setString(
-      'userSettings', json.encode(appStateSettings));
+  if (setting == 'selectedWalletPk' ||
+      setting == 'cachedCurrencyExchange' ||
+      setting == 'customCurrencyAmounts' ||
+      setting == 'cachedCurrencyExchangeDate') {
+    currencySettingsVersion.value++;
+  }
+  await _persistAppSettings(json.encode(appStateSettings));
 
   if (updateGlobalState == true) {
     // Only refresh global state if the value is different

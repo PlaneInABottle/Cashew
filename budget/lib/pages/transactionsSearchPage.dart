@@ -405,48 +405,60 @@ class AppliedFilterChip extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsetsDirectional.symmetric(horizontal: 4),
-      child: Tappable(
+      child: Semantics(
+        button: true,
+        label: label,
+        excludeSemantics: true,
         onTap: () {
           openFiltersSelection();
         },
-        borderRadius: 8,
-        color: (appStateSettings["materialYou"]
-            ? Theme.of(context).colorScheme.secondaryContainer.withOpacity(0.5)
-            : null),
-        child: Container(
-          padding:
-              EdgeInsetsDirectional.only(start: 14, end: 14, top: 7, bottom: 7),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadiusDirectional.circular(8),
-            border: Border.all(
-              color: customBorderColor == null
-                  ? Theme.of(context).colorScheme.secondaryContainer
-                  : customBorderColor!.withOpacity(0.4),
-            ),
-          ),
-          child: Row(
-            children: [
-              icon == null
-                  ? SizedBox.shrink()
-                  : Padding(
-                      padding: const EdgeInsetsDirectional.only(end: 5),
-                      child: Icon(icon, size: 23),
-                    ),
-              TextFont(
-                text: label,
-                fontSize: 14,
+        child: Tappable(
+          onTap: () {
+            openFiltersSelection();
+          },
+          borderRadius: 8,
+          color: (appStateSettings["materialYou"]
+              ? Theme.of(context)
+                  .colorScheme
+                  .secondaryContainer
+                  .withOpacity(0.5)
+              : null),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: EdgeInsetsDirectional.only(
+                start: 14, end: 14, top: 7, bottom: 7),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadiusDirectional.circular(8),
+              border: Border.all(
+                color: customBorderColor == null
+                    ? Theme.of(context).colorScheme.secondaryContainer
+                    : customBorderColor!.withOpacity(0.4),
               ),
-              // Padding(
-              //   padding: EdgeInsetsDirectional.only(start: 4.5),
-              //   child: Opacity(
-              //     opacity: 0.6,
-              //     child: Icon(
-              //       Icons.close,
-              //       size: 14,
-              //     ),
-              //   ),
-              // ),
-            ],
+            ),
+            child: Row(
+              children: [
+                icon == null
+                    ? SizedBox.shrink()
+                    : Padding(
+                        padding: const EdgeInsetsDirectional.only(end: 5),
+                        child: Icon(icon, size: 23),
+                      ),
+                TextFont(
+                  text: label,
+                  fontSize: 14,
+                ),
+                // Padding(
+                //   padding: EdgeInsetsDirectional.only(start: 4.5),
+                //   child: Opacity(
+                //     opacity: 0.6,
+                //     child: Icon(
+                //       Icons.close,
+                //       size: 14,
+                //     ),
+                //   ),
+                // ),
+              ],
+            ),
           ),
         ),
       ),

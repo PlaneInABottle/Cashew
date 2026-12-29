@@ -57,14 +57,18 @@ double? _positiveFiniteRate(Object? value) {
 double? _rateForCurrency(String currency, Map<String, dynamic> settings) {
   if (currency == 'usd') return 1;
   final custom = settings['customCurrencyAmounts'];
-  if (custom is Map &&
-      custom.containsKey(currency) &&
-      custom[currency] != null) {
-    return _positiveFiniteRate(custom[currency]);
+  if (custom is Map) {
+    final customKey = findCurrencyRateMapKey(custom, currency);
+    if (customKey != null && custom[customKey] != null) {
+      return _positiveFiniteRate(custom[customKey]);
+    }
   }
   final cached = settings['cachedCurrencyExchange'];
-  if (cached is Map && cached.containsKey(currency)) {
-    return _positiveFiniteRate(cached[currency]);
+  if (cached is Map) {
+    final cachedKey = findCurrencyRateMapKey(cached, currency);
+    if (cachedKey != null) {
+      return _positiveFiniteRate(cached[cachedKey]);
+    }
   }
   return null;
 }

@@ -833,13 +833,12 @@ class _AddCategoryPageState extends State<AddCategoryPage>
                                           textAlign: TextAlign.start,
                                           text: snapshot.data![0].toString() +
                                               " " +
-                                              (snapshot.data![0] == 1
-                                                  ? "transaction"
-                                                      .tr()
-                                                      .toLowerCase()
-                                                  : "transactions"
-                                                      .tr()
-                                                      .toLowerCase()),
+                                              localizedCountLabel(
+                                                  context,
+                                                  snapshot.data![0] ?? 0,
+                                                  "transaction",
+                                                  "transactions",
+                                                  lowerCase: true),
                                           fontSize: 14,
                                           textColor: getColor(context, "black")
                                               .withOpacity(0.65),

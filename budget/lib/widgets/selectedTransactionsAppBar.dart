@@ -285,7 +285,9 @@ class SelectedTransactionsAppBarMenu extends StatelessWidget {
             title: "created-copy-for-current-time".tr(),
             description: selectedTransactionPks.length.toString() +
                 " " +
-                "transactions".tr().toLowerCase(),
+                localizedCountLabel(context, selectedTransactionPks.length,
+                    "transaction", "transactions",
+                    lowerCase: true),
           ),
         );
       } else {
@@ -297,7 +299,9 @@ class SelectedTransactionsAppBarMenu extends StatelessWidget {
             title: "created-copy".tr(),
             description: selectedTransactionPks.length.toString() +
                 " " +
-                "transactions".tr().toLowerCase(),
+                localizedCountLabel(context, selectedTransactionPks.length,
+                    "transaction", "transactions",
+                    lowerCase: true),
           ),
         );
       }
@@ -377,7 +381,12 @@ class SelectedTransactionsAppBarMenu extends StatelessWidget {
                               description:
                                   selectedTransactionPks.length.toString() +
                                       " " +
-                                      "transactions".tr().toLowerCase(),
+                                      localizedCountLabel(
+                                          context,
+                                          selectedTransactionPks.length,
+                                          "transaction",
+                                          "transactions",
+                                          lowerCase: true),
                             ),
                           );
                           globalSelectedID.value[pageID] = [];
@@ -468,9 +477,12 @@ class SelectedTransactionsAppBarMenu extends StatelessWidget {
                                       " " +
                                       transactions.length.toString() +
                                       " " +
-                                      (transactions.length == 1
-                                          ? "transaction".tr().toLowerCase()
-                                          : "transactions".tr().toLowerCase()),
+                                      localizedCountLabel(
+                                          context,
+                                          transactions.length,
+                                          "transaction",
+                                          "transactions",
+                                          lowerCase: true),
                                 ),
                               );
                               globalSelectedID.value[pageID] = [];
@@ -550,9 +562,12 @@ class SelectedTransactionsAppBarMenu extends StatelessWidget {
                                       " " +
                                       transactions.length.toString() +
                                       " " +
-                                      (transactions.length == 1
-                                          ? "transaction".tr().toLowerCase()
-                                          : "transactions".tr().toLowerCase()),
+                                      localizedCountLabel(
+                                          context,
+                                          transactions.length,
+                                          "transaction",
+                                          "transactions",
+                                          lowerCase: true),
                                 ),
                               );
 
@@ -602,9 +617,12 @@ class SelectedTransactionsAppBarMenu extends StatelessWidget {
                                       " " +
                                       transactions.length.toString() +
                                       " " +
-                                      (transactions.length == 1
-                                          ? "transaction".tr().toLowerCase()
-                                          : "transactions".tr().toLowerCase()),
+                                      localizedCountLabel(
+                                          context,
+                                          transactions.length,
+                                          "transaction",
+                                          "transactions",
+                                          lowerCase: true),
                                 ),
                               );
                               globalSelectedID.value[pageID] = [];
@@ -651,11 +669,12 @@ class SelectedTransactionsAppBarMenu extends StatelessWidget {
                                         " " +
                                         transactions.length.toString() +
                                         " " +
-                                        (transactions.length == 1
-                                            ? "transaction".tr().toLowerCase()
-                                            : "transactions"
-                                                .tr()
-                                                .toLowerCase()),
+                                        localizedCountLabel(
+                                            context,
+                                            transactions.length,
+                                            "transaction",
+                                            "transactions",
+                                            lowerCase: true),
                                   ),
                                 );
                                 globalSelectedID.value[pageID] = [];
@@ -706,11 +725,12 @@ class SelectedTransactionsAppBarMenu extends StatelessWidget {
                                         " " +
                                         numberMoved.toString() +
                                         " " +
-                                        (numberMoved == 1
-                                            ? "transaction".tr().toLowerCase()
-                                            : "transactions"
-                                                .tr()
-                                                .toLowerCase()),
+                                        localizedCountLabel(
+                                            context,
+                                            numberMoved,
+                                            "transaction",
+                                            "transactions",
+                                            lowerCase: true),
                                   ),
                                 );
 
@@ -758,11 +778,12 @@ class SelectedTransactionsAppBarMenu extends StatelessWidget {
                                         " " +
                                         numberMoved.toString() +
                                         " " +
-                                        (numberMoved == 1
-                                            ? "transaction".tr().toLowerCase()
-                                            : "transactions"
-                                                .tr()
-                                                .toLowerCase()),
+                                        localizedCountLabel(
+                                            context,
+                                            numberMoved,
+                                            "transaction",
+                                            "transactions",
+                                            lowerCase: true),
                                   ),
                                 );
 
@@ -808,11 +829,12 @@ class SelectedTransactionsAppBarMenu extends StatelessWidget {
                                         " " +
                                         numberMoved.toString() +
                                         " " +
-                                        (numberMoved == 1
-                                            ? "transaction".tr().toLowerCase()
-                                            : "transactions"
-                                                .tr()
-                                                .toLowerCase()),
+                                        localizedCountLabel(
+                                            context,
+                                            numberMoved,
+                                            "transaction",
+                                            "transactions",
+                                            lowerCase: true),
                                   ),
                                 );
 
@@ -856,9 +878,9 @@ class EditSelectedTransactionsPopup extends StatelessWidget {
       title: "edit-transactions".tr(),
       subtitle: numTransactions.toString() +
           " " +
-          (numTransactions == 1
-              ? "transaction".tr().toLowerCase()
-              : "transactions".tr().toLowerCase()) +
+          localizedCountLabel(
+              context, numTransactions, "transaction", "transactions",
+              lowerCase: true) +
           " " +
           "selected".tr(),
       child: Column(

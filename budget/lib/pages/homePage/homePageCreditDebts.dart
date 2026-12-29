@@ -1,7 +1,8 @@
 import 'package:budget/colors.dart';
-import 'package:budget/database/tables.dart';
 import 'package:budget/pages/creditDebtTransactionsPage.dart';
 import 'package:budget/struct/databaseGlobal.dart';
+import 'package:budget/struct/settings.dart';
+import 'package:budget/widgets/currencyConvertedStreamBuilder.dart';
 import 'package:budget/widgets/framework/popupFramework.dart';
 import 'package:budget/widgets/navigationFramework.dart';
 import 'package:budget/widgets/openBottomSheet.dart';
@@ -10,7 +11,6 @@ import 'package:budget/widgets/util/keepAliveClientMixin.dart';
 import 'package:budget/widgets/transactionsAmountBox.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
 class HomePageCreditDebts extends StatelessWidget {
   const HomePageCreditDebts({super.key});
@@ -30,20 +30,24 @@ class HomePageCreditDebts extends StatelessWidget {
                 label: "lent".tr(),
                 absolute: false,
                 invertSign: true,
-                totalWithCountStream: database.watchTotalWithCountOfCreditDebt(
-                  allWallets: Provider.of<AllWallets>(context),
-                  isCredit: true,
-                  followCustomPeriodCycle: true,
-                  cycleSettingsExtension: "CreditDebts",
-                  selectedTab: null,
-                ),
-                totalWithCountStream2:
-                    database.watchTotalWithCountOfCreditDebtLongTermLoansOffset(
-                  allWallets: Provider.of<AllWallets>(context),
-                  isCredit: true,
-                  followCustomPeriodCycle: true,
-                  cycleSettingsExtension: "CreditDebts",
-                  selectedTab: null,
+                streamKey:
+                    'CreditDebts|lent|${identityHashCode(database)}|${_creditDebtCycleSettingsSignature()}',
+                streamFactory: (snapshot) => combineTotalWithCountStreams(
+                  primary: database.watchTotalWithCountOfCreditDebt(
+                    allWallets: snapshot.allWallets,
+                    isCredit: true,
+                    followCustomPeriodCycle: true,
+                    cycleSettingsExtension: "CreditDebts",
+                    selectedTab: null,
+                  ),
+                  secondary: database
+                      .watchTotalWithCountOfCreditDebtLongTermLoansOffset(
+                    allWallets: snapshot.allWallets,
+                    isCredit: true,
+                    followCustomPeriodCycle: true,
+                    cycleSettingsExtension: "CreditDebts",
+                    selectedTab: null,
+                  ),
                 ),
                 textColor: getColor(context, "unPaidUpcoming"),
                 openPage: CreditDebtTransactions(isCredit: true),
@@ -58,20 +62,24 @@ class HomePageCreditDebts extends StatelessWidget {
               child: TransactionsAmountBox(
                 label: "borrowed".tr(),
                 absolute: false,
-                totalWithCountStream: database.watchTotalWithCountOfCreditDebt(
-                  allWallets: Provider.of<AllWallets>(context),
-                  isCredit: false,
-                  cycleSettingsExtension: "CreditDebts",
-                  followCustomPeriodCycle: true,
-                  selectedTab: null,
-                ),
-                totalWithCountStream2:
-                    database.watchTotalWithCountOfCreditDebtLongTermLoansOffset(
-                  allWallets: Provider.of<AllWallets>(context),
-                  isCredit: false,
-                  cycleSettingsExtension: "CreditDebts",
-                  followCustomPeriodCycle: true,
-                  selectedTab: null,
+                streamKey:
+                    'CreditDebts|borrowed|${identityHashCode(database)}|${_creditDebtCycleSettingsSignature()}',
+                streamFactory: (snapshot) => combineTotalWithCountStreams(
+                  primary: database.watchTotalWithCountOfCreditDebt(
+                    allWallets: snapshot.allWallets,
+                    isCredit: false,
+                    cycleSettingsExtension: "CreditDebts",
+                    followCustomPeriodCycle: true,
+                    selectedTab: null,
+                  ),
+                  secondary: database
+                      .watchTotalWithCountOfCreditDebtLongTermLoansOffset(
+                    allWallets: snapshot.allWallets,
+                    isCredit: false,
+                    cycleSettingsExtension: "CreditDebts",
+                    followCustomPeriodCycle: true,
+                    selectedTab: null,
+                  ),
                 ),
                 textColor: getColor(context, "unPaidOverdue"),
                 openPage: CreditDebtTransactions(isCredit: false),
@@ -97,4 +105,21 @@ Future openCreditDebtsSettings(BuildContext context) {
       child: PeriodCyclePicker(cycleSettingsExtension: "CreditDebts"),
     ),
   );
+}
+
+
+String _creditDebtCycleSettingsSignature() {
+  const extension = "CreditDebts";
+  return [
+    for (final suffix in const [
+      "selectedPeriodCycleType",
+      "cyclePeriodLength",
+      "cycleReoccurrence",
+      "cycleStartDate",
+      "customPeriodStartDate",
+      "customPeriodEndDate",
+      "customPeriodPastDays",
+    ])
+      appStateSettings["$suffix$extension"]?.toString(),
+  ].join("|");
 }

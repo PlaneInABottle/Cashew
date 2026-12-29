@@ -82,10 +82,14 @@ String convertToMoney(AllWallets allWallets, double amount,
     bool forceAbsoluteZero = true,
     String? localeOverride,
     bool preserveRequestedDecimals = false,
+    Map<String, dynamic>? appStateSettingsPassed,
     NumberFormat Function(int? decimalDigits, String? locale, String? symbol)?
         getCustomNumberFormat}) {
+  final Map<String, dynamic> settings = appStateSettingsPassed == null
+      ? appStateSettings
+      : {...appStateSettings, ...appStateSettingsPassed};
   int numberDecimals = decimals ??
-      allWallets.indexedByPk[appStateSettings["selectedWalletPk"]]?.decimals ??
+      allWallets.indexedByPk[settings["selectedWalletPk"]]?.decimals ??
       2;
   if (!preserveRequestedDecimals && numberDecimals > 2) {
     final parts = (finalNumber ?? amount).toString().split('.');
@@ -111,16 +115,16 @@ String convertToMoney(AllWallets allWallets, double amount,
               hasDecimalPoints(amount)
           ? numberDecimals
           : 0;
-  String? locale = appStateSettings["customNumberFormat"] == true
+  String? locale = settings["customNumberFormat"] == true
       ? "en-US"
       : (localeOverride ?? Platform.localeName);
   final currencySymbol =
-      getCurrencyString(allWallets, currencyKey: currencyKey);
+      getCurrencyString(allWallets, currencyKey: currencyKey, appStateSettingsPassed: settings);
   final symbol = customSymbol ?? currencySymbol;
 
   bool useCustomNumberFormat = forceCustomNumberFormat ||
       (forceNonCustomNumberFormat == false &&
-          appStateSettings["customNumberFormat"] == true);
+          settings["customNumberFormat"] == true);
 
   final formatSymbol = useCustomNumberFormat ? "" : symbol;
   final formatter = getCustomNumberFormat != null
@@ -131,7 +135,7 @@ String convertToMoney(AllWallets allWallets, double amount,
           decimalDigits,
           !forceDefaultNumberFormatter &&
               (forceCompactNumberFormatter ||
-                  appStateSettings["shortNumberFormat"] == "compact"),
+                  settings["shortNumberFormat"] == "compact"),
         );
 
   if (!forceHideCurrencyName && currencySymbol.isEmpty) {
@@ -141,17 +145,18 @@ String convertToMoney(AllWallets allWallets, double amount,
   String? currencyName;
   if (addCurrencyName == true) {
     final code = currencyKey ??
-        allWallets.indexedByPk[appStateSettings["selectedWalletPk"]]?.currency;
+        allWallets.indexedByPk[settings["selectedWalletPk"]]?.currency;
     currencyName = " " + (currentCurrencyCode(code) ?? "").toUpperCase();
   }
 
   if (useCustomNumberFormat) {
     formatOutput = formatOutputWithNewDelimiterAndDecimal(
+      appStateSettingsPassed: settings,
       amount: finalNumber ?? amount,
       currencyName: currencyName,
       input: formatOutput,
-      delimiter: appStateSettings["numberFormatDelimiter"],
-      decimal: appStateSettings["numberFormatDecimal"],
+      delimiter: settings["numberFormatDelimiter"],
+      decimal: settings["numberFormatDecimal"],
       symbol: symbol,
     );
   } else if (useCustomNumberFormat == false && currencyName != null) {
@@ -172,7 +177,11 @@ String formatOutputWithNewDelimiterAndDecimal({
   required String decimal,
   required String symbol,
   required String? currencyName,
+  Map<String, dynamic>? appStateSettingsPassed,
 }) {
+  final Map<String, dynamic> settings = appStateSettingsPassed == null
+      ? appStateSettings
+      : {...appStateSettings, ...appStateSettingsPassed};
   // Use a placeholder
   input = input.replaceAll(".", "\uFFFD");
   input = input.replaceAll(",", delimiter);
@@ -182,7 +191,7 @@ String formatOutputWithNewDelimiterAndDecimal({
     input = input.replaceRange(0, 1, "");
     negativeSign = "-";
   }
-  if (appStateSettings["numberFormatCurrencyFirst"] == false) {
+  if (settings["numberFormatCurrencyFirst"] == false) {
     return negativeSign +
         input +
         (symbol.length > 0 ? "  " : "") +

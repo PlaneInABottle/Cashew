@@ -13,7 +13,6 @@ import 'package:budget/widgets/util/keepAliveClientMixin.dart';
 import 'package:budget/widgets/transactionsAmountBox.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
 class HomePageAllSpendingSummary extends StatelessWidget {
   const HomePageAllSpendingSummary({super.key});
@@ -47,10 +46,12 @@ class HomePageAllSpendingSummary extends StatelessWidget {
                         homePageStateKey.currentState?.refreshState();
                       },
                       label: "expense".tr(),
-                      totalWithCountStream:
+                      streamKey:
+                          'AllSpendingSummary|expense|${identityHashCode(database)}|${walletPks == null ? '*' : walletPks.join(',')}|${_allSpendingCycleSettingsSignature()}',
+                      streamFactory: (snapshot) =>
                           database.watchTotalWithCountOfWallet(
                         isIncome: false,
-                        allWallets: Provider.of<AllWallets>(context),
+                        allWallets: snapshot.allWallets,
                         followCustomPeriodCycle: true,
                         cycleSettingsExtension: "AllSpendingSummary",
                         onlyIncomeAndExpense: true,
@@ -76,10 +77,12 @@ class HomePageAllSpendingSummary extends StatelessWidget {
                         homePageStateKey.currentState?.refreshState();
                       },
                       label: "income".tr(),
-                      totalWithCountStream:
+                      streamKey:
+                          'AllSpendingSummary|income|${identityHashCode(database)}|${walletPks == null ? '*' : walletPks.join(',')}|${_allSpendingCycleSettingsSignature()}',
+                      streamFactory: (snapshot) =>
                           database.watchTotalWithCountOfWallet(
                         isIncome: true,
-                        allWallets: Provider.of<AllWallets>(context),
+                        allWallets: snapshot.allWallets,
                         followCustomPeriodCycle: true,
                         cycleSettingsExtension: "AllSpendingSummary",
                         onlyIncomeAndExpense: true,
@@ -121,4 +124,21 @@ Future openAllSpendingSettings(BuildContext context) {
       ),
     ),
   );
+}
+
+
+String _allSpendingCycleSettingsSignature() {
+  const extension = "AllSpendingSummary";
+  return [
+    for (final suffix in const [
+      "selectedPeriodCycleType",
+      "cyclePeriodLength",
+      "cycleReoccurrence",
+      "cycleStartDate",
+      "customPeriodStartDate",
+      "customPeriodEndDate",
+      "customPeriodPastDays",
+    ])
+      appStateSettings["$suffix$extension"]?.toString(),
+  ].join("|");
 }

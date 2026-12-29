@@ -360,24 +360,30 @@ class _BudgetHistoryLineGraphState extends State<_BudgetHistoryLineGraph> {
         (MediaQuery.maybeOf(context)?.disableAnimations ?? false);
     final AllWallets allWallets =
         Provider.of<AllWallets>(context, listen: true);
-    return Container(
-      height: MediaQuery.sizeOf(context).height * 0.3 >
-              (getIsFullScreen(context) == false ? 190 : 350)
-          ? getIsFullScreen(context) == false
-              ? 190
-              : 350
-          : MediaQuery.sizeOf(context).height * 0.3,
-      padding: const EdgeInsets.only(
-        left: 10,
-        right: 25,
-        top: 25,
-      ),
-      child: RepaintBoundary(
-        child: LineChart(
-          _resolveChartData(context, allWallets),
-          curve: reduceMotion ? Curves.linear : Curves.easeOutCubic,
-          duration:
-              reduceMotion ? Duration.zero : const Duration(milliseconds: 400),
+    return Semantics(
+      container: true,
+      label: "${'budget-history'.tr()}: ${widget.budget.name}",
+      excludeSemantics: true,
+      child: Container(
+        height: MediaQuery.sizeOf(context).height * 0.3 >
+                (getIsFullScreen(context) == false ? 190 : 350)
+            ? getIsFullScreen(context) == false
+                ? 190
+                : 350
+            : MediaQuery.sizeOf(context).height * 0.3,
+        padding: const EdgeInsets.only(
+          left: 10,
+          right: 25,
+          top: 25,
+        ),
+        child: RepaintBoundary(
+          child: LineChart(
+            _resolveChartData(context, allWallets),
+            curve: reduceMotion ? Curves.linear : Curves.easeOutCubic,
+            duration: reduceMotion
+                ? Duration.zero
+                : const Duration(milliseconds: 400),
+          ),
         ),
       ),
     );
@@ -733,9 +739,7 @@ class _BudgetHistoryLineGraphState extends State<_BudgetHistoryLineGraph> {
                                 : 'MMM',
                         locale: context.locale.toString(),
                       ),
-                      textColor: dynamicPastel(context, widget.color,
-                              amount: 0.8, inverse: true)
-                          .withOpacity(0.5),
+                      textColor: getColor(context, "textLight"),
                     ),
                   ),
                 );
@@ -773,9 +777,7 @@ class _BudgetHistoryLineGraphState extends State<_BudgetHistoryLineGraph> {
                     textAlign: TextAlign.end,
                     text: getWordedNumber(
                         context, Provider.of<AllWallets>(context), value),
-                    textColor: dynamicPastel(context, widget.color,
-                            amount: 0.5, inverse: true)
-                        .withOpacity(0.3),
+                    textColor: getColor(context, "textLight"),
                     fontSize: 13,
                   ),
                 ),

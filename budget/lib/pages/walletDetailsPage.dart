@@ -20,6 +20,7 @@ import 'package:budget/widgets/animatedExpanded.dart';
 import 'package:budget/widgets/budgetHistoryLineGraph.dart';
 import 'package:budget/widgets/button.dart';
 import 'package:budget/widgets/countNumber.dart';
+import 'package:budget/widgets/currencyConvertedStreamBuilder.dart';
 import 'package:budget/widgets/dropdownSelect.dart';
 import 'package:budget/widgets/editRowEntry.dart';
 import 'package:budget/widgets/framework/popupFramework.dart';
@@ -272,6 +273,28 @@ class WalletDetailsPageState extends State<WalletDetailsPage>
     List<String>? walletPks =
         widget.wallet == null ? null : [widget.wallet?.walletPk ?? ""];
 
+    String summaryKey(
+      String tag, {
+      bool? isIncome,
+      String? filtersKey,
+      String? extra,
+    }) {
+      final DateTimeRange? range = selectedDateTimeRange;
+      return [
+        tag,
+        identityHashCode(database),
+        widget.wallet?.walletPk ?? '*',
+        walletPks?.join(',') ?? '*',
+        filtersKey ?? '-',
+        range == null
+            ? '-'
+            : '${range.start.millisecondsSinceEpoch}:${range.end.millisecondsSinceEpoch}',
+        widget.wallet == null,
+        isIncome,
+        extra ?? '',
+      ].join('|');
+    }
+
     // if (widget.wallet == null &&
     //     appStateSettings["allSpendingAllWallets"] == false) {
     //   walletPks = [];
@@ -311,7 +334,7 @@ class WalletDetailsPageState extends State<WalletDetailsPage>
     Widget selectedTabCurrent = SelectedPeriodHeaderLabel(
       color: Theme.of(context).colorScheme.secondaryContainer,
       textColor: Theme.of(context).colorScheme.onSecondaryContainer,
-      text: getLabelOfSelectedCustomPeriod(""),
+      text: getLabelOfSelectedCustomPeriod("", context: context),
       onTap: () {
         selectAllSpendingPeriod();
       },
@@ -323,23 +346,10 @@ class WalletDetailsPageState extends State<WalletDetailsPage>
     Widget selectedTabHistory = Builder(builder: (context) {
       String selectedRecurrenceDisplay = "";
       Budget tempBudget = getCustomCycleTempBudget("");
-      if (tempBudget.periodLength == 1) {
-        selectedRecurrenceDisplay = tempBudget.periodLength.toString() +
-            " " +
-            nameRecurrence[tempBudget.reoccurrence]
-                .toString()
-                .toLowerCase()
-                .tr()
-                .toLowerCase();
-      } else {
-        selectedRecurrenceDisplay = tempBudget.periodLength.toString() +
-            " " +
-            namesRecurrence[tempBudget.reoccurrence]
-                .toString()
-                .toLowerCase()
-                .tr()
-                .toLowerCase();
-      }
+      selectedRecurrenceDisplay = tempBudget.periodLength.toString() +
+          " " +
+          recurrenceUnitLabel(
+              context, tempBudget.reoccurrence, tempBudget.periodLength);
       return SelectedPeriodHeaderLabel(
         color: Theme.of(context).colorScheme.secondaryContainer,
         textColor: Theme.of(context).colorScheme.onSecondaryContainer,
@@ -376,7 +386,8 @@ class WalletDetailsPageState extends State<WalletDetailsPage>
                           Theme.of(context).colorScheme.onTertiaryContainer,
                       text: selectedDateTimeRange != null
                           ? timeRangeString
-                          : getLabelOfSelectedCustomPeriod(""),
+                          : getLabelOfSelectedCustomPeriod("",
+                              context: context),
                       onTap: onTap,
                       iconData: appStateSettings["outlinedIcons"]
                           ? Icons.timelapse_outlined
@@ -393,6 +404,8 @@ class WalletDetailsPageState extends State<WalletDetailsPage>
               padding: const EdgeInsetsDirectional.only(start: 7),
               child: ButtonIcon(
                 key: ValueKey(2),
+                tooltip: "clear".tr(),
+                size: 48,
                 onTap: () {
                   setState(() {
                     selectedDateTimeRange = null;
@@ -411,6 +424,8 @@ class WalletDetailsPageState extends State<WalletDetailsPage>
       padding: const EdgeInsetsDirectional.only(start: 7),
       child: ButtonIcon(
         key: ValueKey(2),
+        tooltip: "settings".tr(),
+        size: 48,
         onTap: () {
           openBottomSheet(
             context,
@@ -481,6 +496,8 @@ class WalletDetailsPageState extends State<WalletDetailsPage>
           key: ValueKey(
             searchFilters?.isClear(ignoreDateTimeRange: true),
           ),
+          tooltip: "filters".tr(),
+          size: 48,
           color: searchFilters?.isClear(ignoreDateTimeRange: true) == true
               ? null
               : Theme.of(context).colorScheme.tertiaryContainer,
@@ -664,12 +681,17 @@ class WalletDetailsPageState extends State<WalletDetailsPage>
                       : getColor(context, "black");
                 },
           absolute: false,
-          currencyKey: Provider.of<AllWallets>(context)
-              .indexedByPk[appStateSettings["selectedWalletPk"]]
-              ?.currency,
-          totalWithCountStream: database.watchTotalWithCountOfWallet(
+          streamKey: summaryKey(
+            'total',
+            filtersKey: (widget.wallet != null
+                    ? SearchFilters().copyWith(walletPks: walletPks)
+                    : (searchFilters ?? SearchFilters())
+                        .copyWith(walletPks: walletPks))
+                .toStreamKey(),
+          ),
+          streamFactory: (snapshot) => database.watchTotalWithCountOfWallet(
             isIncome: null,
-            allWallets: Provider.of<AllWallets>(context),
+            allWallets: snapshot.allWallets,
             cycleSettingsExtension: "",
             // When wallet type is normal, forcefully show all time for net-spending
             followCustomPeriodCycle: widget.wallet == null ? true : false,
@@ -788,10 +810,20 @@ class WalletDetailsPageState extends State<WalletDetailsPage>
                             absolute: false,
                             textColor: getColor(context, "black"),
                             label: "net-total".tr(),
-                            totalWithCountStream:
+                            streamKey: summaryKey(
+                              'net-total',
+                              isIncome: null,
+                              filtersKey: (widget.wallet != null
+                                      ? SearchFilters()
+                                          .copyWith(walletPks: walletPks)
+                                      : (searchFilters ?? SearchFilters())
+                                          .copyWith(walletPks: walletPks))
+                                  .toStreamKey(),
+                            ),
+                            streamFactory: (snapshot) =>
                                 database.watchTotalWithCountOfWallet(
                               isIncome: null,
-                              allWallets: Provider.of<AllWallets>(context),
+                              allWallets: snapshot.allWallets,
                               cycleSettingsExtension: "",
                               followCustomPeriodCycle: true,
                               searchFilters: widget.wallet != null
@@ -820,10 +852,17 @@ class WalletDetailsPageState extends State<WalletDetailsPage>
                           ),
                           textColor: getColor(context, "expenseAmount"),
                           label: "expense".tr(),
-                          totalWithCountStream:
+                          streamKey: summaryKey(
+                            'expense',
+                            isIncome: false,
+                            filtersKey: (searchFilters ?? SearchFilters())
+                                .copyWith(walletPks: walletPks)
+                                .toStreamKey(),
+                          ),
+                          streamFactory: (snapshot) =>
                               database.watchTotalWithCountOfWallet(
                             isIncome: false,
-                            allWallets: Provider.of<AllWallets>(context),
+                            allWallets: snapshot.allWallets,
                             followCustomPeriodCycle: widget.wallet == null,
                             cycleSettingsExtension: "",
                             searchFilters: (searchFilters ?? SearchFilters())
@@ -850,10 +889,17 @@ class WalletDetailsPageState extends State<WalletDetailsPage>
                           ),
                           textColor: getColor(context, "incomeAmount"),
                           label: "income".tr(),
-                          totalWithCountStream:
+                          streamKey: summaryKey(
+                            'income',
+                            isIncome: true,
+                            filtersKey: (searchFilters ?? SearchFilters())
+                                .copyWith(walletPks: walletPks)
+                                .toStreamKey(),
+                          ),
+                          streamFactory: (snapshot) =>
                               database.watchTotalWithCountOfWallet(
                             isIncome: true,
-                            allWallets: Provider.of<AllWallets>(context),
+                            allWallets: snapshot.allWallets,
                             followCustomPeriodCycle: widget.wallet == null,
                             cycleSettingsExtension: "",
                             searchFilters: (searchFilters ?? SearchFilters())
@@ -885,9 +931,14 @@ class WalletDetailsPageState extends State<WalletDetailsPage>
                                 textColor: getColor(context, "black"),
                                 label: category?.name ?? "",
                                 absolute: false,
-                                totalWithCountStream: database
+                                streamKey: summaryKey(
+                                  'balance-correction',
+                                  filtersKey: rowFilters.toStreamKey(),
+                                  extra: category?.categoryPk,
+                                ),
+                                streamFactory: (snapshot) => database
                                     .watchTotalCountOfTransactionsWithSearchFilters(
-                                  allWallets: Provider.of<AllWallets>(context),
+                                  allWallets: snapshot.allWallets,
                                   followCustomPeriodCycle:
                                       widget.wallet == null,
                                   cycleSettingsExtension: "",
@@ -921,27 +972,36 @@ class WalletDetailsPageState extends State<WalletDetailsPage>
                           label: "lent".tr(),
                           absolute: false,
                           invertSign: true,
-                          totalWithCountStream:
-                              database.watchTotalWithCountOfCreditDebt(
-                            isCredit: true,
-                            allWallets: Provider.of<AllWallets>(context),
-                            followCustomPeriodCycle: widget.wallet == null,
-                            cycleSettingsExtension: "",
-                            searchFilters: (searchFilters ?? SearchFilters())
-                                .copyWith(walletPks: walletPks),
-                            forcedDateTimeRange: selectedDateTimeRange,
-                            selectedTab: null,
+                          streamKey: summaryKey(
+                            'lent',
+                            filtersKey: (searchFilters ?? SearchFilters())
+                                .copyWith(walletPks: walletPks)
+                                .toStreamKey(),
                           ),
-                          totalWithCountStream2: database
-                              .watchTotalWithCountOfCreditDebtLongTermLoansOffset(
-                            isCredit: true,
-                            allWallets: Provider.of<AllWallets>(context),
-                            followCustomPeriodCycle: widget.wallet == null,
-                            cycleSettingsExtension: "",
-                            searchFilters: (searchFilters ?? SearchFilters())
-                                .copyWith(walletPks: walletPks),
-                            forcedDateTimeRange: selectedDateTimeRange,
-                            selectedTab: null,
+                          streamFactory: (snapshot) =>
+                              combineTotalWithCountStreams(
+                            primary:
+                                database.watchTotalWithCountOfCreditDebt(
+                              isCredit: true,
+                              allWallets: snapshot.allWallets,
+                              followCustomPeriodCycle: widget.wallet == null,
+                              cycleSettingsExtension: "",
+                              searchFilters: (searchFilters ?? SearchFilters())
+                                  .copyWith(walletPks: walletPks),
+                              forcedDateTimeRange: selectedDateTimeRange,
+                              selectedTab: null,
+                            ),
+                            secondary: database
+                                .watchTotalWithCountOfCreditDebtLongTermLoansOffset(
+                              isCredit: true,
+                              allWallets: snapshot.allWallets,
+                              followCustomPeriodCycle: widget.wallet == null,
+                              cycleSettingsExtension: "",
+                              searchFilters: (searchFilters ?? SearchFilters())
+                                  .copyWith(walletPks: walletPks),
+                              forcedDateTimeRange: selectedDateTimeRange,
+                              selectedTab: null,
+                            ),
                           ),
                         ),
                         AmountSpentEntryRow(
@@ -969,27 +1029,36 @@ class WalletDetailsPageState extends State<WalletDetailsPage>
                           label: "borrowed".tr(),
                           absolute: false,
                           invertSign: false,
-                          totalWithCountStream:
-                              database.watchTotalWithCountOfCreditDebt(
-                            isCredit: false,
-                            allWallets: Provider.of<AllWallets>(context),
-                            followCustomPeriodCycle: widget.wallet == null,
-                            cycleSettingsExtension: "",
-                            searchFilters: (searchFilters ?? SearchFilters())
-                                .copyWith(walletPks: walletPks),
-                            forcedDateTimeRange: selectedDateTimeRange,
-                            selectedTab: null,
+                          streamKey: summaryKey(
+                            'borrowed',
+                            filtersKey: (searchFilters ?? SearchFilters())
+                                .copyWith(walletPks: walletPks)
+                                .toStreamKey(),
                           ),
-                          totalWithCountStream2: database
-                              .watchTotalWithCountOfCreditDebtLongTermLoansOffset(
-                            isCredit: false,
-                            allWallets: Provider.of<AllWallets>(context),
-                            followCustomPeriodCycle: widget.wallet == null,
-                            cycleSettingsExtension: "",
-                            searchFilters: (searchFilters ?? SearchFilters())
-                                .copyWith(walletPks: walletPks),
-                            forcedDateTimeRange: selectedDateTimeRange,
-                            selectedTab: null,
+                          streamFactory: (snapshot) =>
+                              combineTotalWithCountStreams(
+                            primary:
+                                database.watchTotalWithCountOfCreditDebt(
+                              isCredit: false,
+                              allWallets: snapshot.allWallets,
+                              followCustomPeriodCycle: widget.wallet == null,
+                              cycleSettingsExtension: "",
+                              searchFilters: (searchFilters ?? SearchFilters())
+                                  .copyWith(walletPks: walletPks),
+                              forcedDateTimeRange: selectedDateTimeRange,
+                              selectedTab: null,
+                            ),
+                            secondary: database
+                                .watchTotalWithCountOfCreditDebtLongTermLoansOffset(
+                              isCredit: false,
+                              allWallets: snapshot.allWallets,
+                              followCustomPeriodCycle: widget.wallet == null,
+                              cycleSettingsExtension: "",
+                              searchFilters: (searchFilters ?? SearchFilters())
+                                  .copyWith(walletPks: walletPks),
+                              forcedDateTimeRange: selectedDateTimeRange,
+                              selectedTab: null,
+                            ),
                           ),
                         ),
                         AmountSpentEntryRow(
@@ -1032,10 +1101,16 @@ class WalletDetailsPageState extends State<WalletDetailsPage>
                           textColor: getColor(context, "textLight"),
                           label: "upcoming".tr(),
                           absolute: false,
-                          totalWithCountStream:
+                          streamKey: summaryKey(
+                            'upcoming',
+                            filtersKey: searchFilters
+                                ?.copyWith(walletPks: walletPks)
+                                .toStreamKey(),
+                          ),
+                          streamFactory: (snapshot) =>
                               database.watchTotalWithCountOfUpcomingOverdue(
                             isOverdueTransactions: false,
-                            allWallets: Provider.of<AllWallets>(context),
+                            allWallets: snapshot.allWallets,
                             followCustomPeriodCycle: widget.wallet == null,
                             cycleSettingsExtension: "",
                             searchFilters: searchFilters?.copyWith(
@@ -1084,10 +1159,16 @@ class WalletDetailsPageState extends State<WalletDetailsPage>
                           textColor: getColor(context, "textLight"),
                           label: "overdue".tr(),
                           absolute: false,
-                          totalWithCountStream:
+                          streamKey: summaryKey(
+                            'overdue',
+                            filtersKey: searchFilters
+                                ?.copyWith(walletPks: walletPks)
+                                .toStreamKey(),
+                          ),
+                          streamFactory: (snapshot) =>
                               database.watchTotalWithCountOfUpcomingOverdue(
                             isOverdueTransactions: true,
-                            allWallets: Provider.of<AllWallets>(context),
+                            allWallets: snapshot.allWallets,
                             followCustomPeriodCycle: widget.wallet == null,
                             cycleSettingsExtension: "",
                             searchFilters: searchFilters?.copyWith(
@@ -1494,6 +1575,9 @@ class WalletDetailsPageState extends State<WalletDetailsPage>
                             child: DisabledButton(
                               disabled: selectedDateTimeRangeIndex == null,
                               child: IconButtonScaled(
+                                tooltip: MaterialLocalizations.of(context)
+                                    .previousPageTooltip,
+                                minimumTapTargetSize: 48,
                                 iconData: appStateSettings["outlinedIcons"]
                                     ? Icons.chevron_left_outlined
                                     : Icons.chevron_left_rounded,
@@ -1527,6 +1611,9 @@ class WalletDetailsPageState extends State<WalletDetailsPage>
                               disabled: selectedDateTimeRangeIndex == null ||
                                   selectedDateTimeRangeIndex == 0,
                               child: IconButtonScaled(
+                                tooltip: MaterialLocalizations.of(context)
+                                    .nextPageTooltip,
+                                minimumTapTargetSize: 48,
                                 iconData: appStateSettings["outlinedIcons"]
                                     ? Icons.chevron_right_outlined
                                     : Icons.chevron_right_rounded,
@@ -1928,8 +2015,6 @@ class _WalletCategoryPieChartState extends State<WalletCategoryPieChart> {
   bool isIncome = false;
   GlobalKey<PieChartDisplayState> _pieChartDisplayStateKey = GlobalKey();
   bool showAllSubcategories = appStateSettings["showAllSubcategories"];
-  PieChartSummaryStreamKey? _categoryStreamKey;
-  Stream<List<CategoryWithTotal>>? _categoryStream;
 
   void _clearSelectedCategory() {
     _pieChartDisplayStateKey.currentState?.setTouchedIndex(-1);
@@ -1965,24 +2050,6 @@ class _WalletCategoryPieChartState extends State<WalletCategoryPieChart> {
         updateGlobalState: false);
   }
 
-  Stream<List<CategoryWithTotal>> _categoryWatchStream() {
-    final AllWallets allWallets = Provider.of<AllWallets>(context);
-    final PieChartSummaryStreamKey key = PieChartSummaryStreamKey.build(
-      allWallets: allWallets,
-      walletPks: widget.walletPks,
-      isIncome: isIncome,
-      followCustomPeriodCycle: widget.isAllSpending,
-      cycleSettingsExtension: widget.cycleSettingsExtension,
-      forcedDateTimeRange: widget.selectedDateTimeRange,
-      searchFilters: widget.searchFilters,
-    );
-    if (_categoryStream == null || _categoryStreamKey != key) {
-      _categoryStreamKey = key;
-      _categoryStream = key.createStream();
-    }
-    return _categoryStream!;
-  }
-
   @override
   Widget build(BuildContext context) {
     return Column(
@@ -2016,20 +2083,38 @@ class _WalletCategoryPieChartState extends State<WalletCategoryPieChart> {
           ),
         ),
         SizedBox(height: 10),
-        StreamBuilder<List<CategoryWithTotal>>(
-          stream: _categoryWatchStream(),
-          builder: (context, snapshot) {
-            if (snapshot.hasData) {
+        ValueListenableBuilder<int>(
+          valueListenable: currencySettingsVersion,
+          builder: (context, _, __) {
+            final AllWallets allWallets =
+                Provider.of<AllWallets>(context, listen: true);
+            final PieChartSummaryStreamKey key =
+                PieChartSummaryStreamKey.build(
+              allWallets: allWallets,
+              walletPks: widget.walletPks,
+              isIncome: isIncome,
+              followCustomPeriodCycle: widget.isAllSpending,
+              cycleSettingsExtension: widget.cycleSettingsExtension,
+              forcedDateTimeRange: widget.selectedDateTimeRange,
+              searchFilters: widget.searchFilters,
+            );
+            return CurrencyConvertedStreamBuilder<List<CategoryWithTotal>>(
+              snapshot: key.conversionSnapshot,
+              streamKey: key,
+              streamFactory: (_) => key.createStream(),
+              builder: (context, data, dataSnapshot, hasData) {
+                if (!hasData || data == null) return SizedBox.shrink();
               TotalSpentCategoriesSummary s = watchTotalSpentInTimeRangeHelper(
-                dataInput: snapshot.data ?? [],
+                dataInput: data,
                 showAllSubcategories: showAllSubcategories,
                 multiplyTotalBy: -1,
               );
               List<Widget> categoryEntries = [];
               double totalSpentPercent = 45 / 360;
-              snapshot.data!.asMap().forEach((index, category) {
+              data.asMap().forEach((index, category) {
                 categoryEntries.add(
                   CategoryEntry(
+                    conversionSnapshot: dataSnapshot,
                     percentageOffset: totalSpentPercent,
                     useHorizontalPaddingConstrained:
                         enableDoubleColumn(context) == false ||
@@ -2121,8 +2206,9 @@ class _WalletCategoryPieChartState extends State<WalletCategoryPieChart> {
                   SizedBox(height: 10),
                 ],
               );
-            }
-            return SizedBox.shrink();
+
+              },
+            );
           },
         ),
       ],
@@ -3182,173 +3268,229 @@ class AmountSpentEntryRow extends StatelessWidget {
     required this.openPage,
     required this.textColor,
     required this.label,
-    required this.totalWithCountStream,
+    this.totalWithCountStream,
     this.totalWithCountStream2,
+    this.streamFactory,
+    this.streamKey,
     this.hide = false,
     this.forceShow = false,
     this.extraText,
     this.absolute = true,
     this.invertSign = false,
-  });
+  }) : assert(totalWithCountStream != null || streamFactory != null);
+
   final Color textColor;
   final String label;
   final Widget openPage;
-  final Stream<TotalWithCount?> totalWithCountStream;
+  final Stream<TotalWithCount?>? totalWithCountStream;
   final Stream<TotalWithCount?>? totalWithCountStream2;
+  final Stream<TotalWithCount?> Function(CurrencyConversionSnapshot snapshot)?
+      streamFactory;
+  final Object? streamKey;
   final bool hide;
   final bool forceShow;
   final String? extraText;
   final bool absolute;
   final bool invertSign;
 
-  @override
-  Widget build(BuildContext context) {
-    return DoubleTotalWithCountStreamBuilder(
-      totalWithCountStream: totalWithCountStream,
-      totalWithCountStream2: totalWithCountStream2,
-      builder: (context, snapshot) {
-        double totalSpent = absolute
-            ? (snapshot.data?.total ?? 0).abs()
-            : (snapshot.data?.total ?? 0) * (invertSign == true ? -1 : 1);
-        int totalCount = snapshot.data?.count ?? 0;
-        return CustomContextMenu(
-          buttonItems: [
-            ContextMenuButtonItem(
-              type: ContextMenuButtonType.copy,
-              onPressed: () {
-                ContextMenuController.removeAny();
-                copyToClipboard(label +
-                    addAmountToString("", totalCount, extraText: extraText) +
-                    " • " +
-                    convertToMoney(
-                      Provider.of<AllWallets>(context, listen: false),
-                      totalSpent,
-                      finalNumber: totalSpent.abs(),
-                    ));
-              },
-            ),
-          ],
-          tappableBuilder: (onLongPress) => AnimatedExpanded(
-            axis: Axis.vertical,
-            expand: forceShow ||
-                ((totalCount > 0 || totalSpent != 0) && hide == false),
-            child: OpenContainerNavigation(
+  Widget _buildRowContent(
+    BuildContext context,
+    TotalWithCount? data,
+    CurrencyConversionSnapshot snapshot,
+    bool hasData,
+  ) {
+    double totalSpent = absolute
+        ? (data?.total ?? 0).abs()
+        : (data?.total ?? 0) * (invertSign == true ? -1 : 1);
+    int totalCount = data?.count ?? 0;
+    return CustomContextMenu(
+      buttonItems: [
+        ContextMenuButtonItem(
+          type: ContextMenuButtonType.copy,
+          onPressed: () {
+            ContextMenuController.removeAny();
+            copyToClipboard(label +
+                addAmountToString("", totalCount, extraText: extraText) +
+                " • " +
+                convertToMoney(
+                  snapshot.allWallets,
+                  totalSpent,
+                  finalNumber: totalSpent.abs(),
+                  decimals: snapshot.decimals,
+                  appStateSettingsPassed: snapshot.settings,
+                ));
+          },
+        ),
+      ],
+      tappableBuilder: (onLongPress) => AnimatedExpanded(
+        axis: Axis.vertical,
+        expand:
+            forceShow || ((totalCount > 0 || totalSpent != 0) && hide == false),
+        child: OpenContainerNavigation(
+          borderRadius: 0,
+          openPage: openPage,
+          closedColor: getColor(context, "lightDarkAccentHeavyLight"),
+          button: (openContainer) {
+            return Tappable(
+              color: getColor(context, "lightDarkAccentHeavyLight"),
               borderRadius: 0,
-              openPage: openPage,
-              closedColor: getColor(context, "lightDarkAccentHeavyLight"),
-              button: (openContainer) {
-                return Tappable(
-                  color: getColor(context, "lightDarkAccentHeavyLight"),
-                  borderRadius: 0,
-                  child: Padding(
-                    padding: const EdgeInsetsDirectional.symmetric(
-                        horizontal: 20, vertical: 6),
-                    child: Container(
-                      child: Row(
-                        mainAxisSize: MainAxisSize.max,
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Expanded(
-                            child: LayoutBuilder(
-                              builder: (context, constraints) {
-                                return Row(
-                                  children: [
-                                    // Constrained box allows us to achieve a full width expander
-                                    // Constrained box allows for text wrapping/cut-off since we set a maxWidth
-                                    // We can get a layout that is more dynamic and looks like:
-                                    // [-----------------------Full Width-------------------------]
-                                    // [---Label----] [-------------------------------------------]
-                                    // [--------------------Label--------------------] [----------]
-                                    // Compared to
-                                    // [-----------------------Full Width-------------------------]
-                                    // [---------Expanded---------][--Flexible--]
-                                    // Where expanded is limited to 50%
-                                    // Can see this issue: https://stackoverflow.com/a/74310309
-                                    ConstrainedBox(
-                                      constraints: BoxConstraints(
-                                          maxWidth: constraints.maxWidth - 10),
-                                      child: TextFont(
-                                        text: "",
-                                        maxLines: 1,
-                                        textAlign: TextAlign.start,
-                                        richTextSpan: [
-                                          TextSpan(
-                                            text: label,
-                                            style: TextStyle(
-                                              fontSize: 18,
-                                              color: getColor(context, "black"),
-                                              fontFamily:
-                                                  appStateSettings["font"],
-                                              fontFamilyFallback: ['Inter'],
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                          ),
-                                          TextSpan(
-                                            text: addAmountToString(
-                                                " ", totalCount,
-                                                extraText: extraText),
-                                            style: TextStyle(
-                                              fontSize: 15,
-                                              color: getColor(
-                                                  context, "textLight"),
-                                              fontFamily:
-                                                  appStateSettings["font"],
-                                              fontFamilyFallback: ['Inter'],
-                                            ),
-                                          ),
-                                        ],
+              child: Padding(
+                padding:
+                    const EdgeInsetsDirectional.symmetric(horizontal: 20, vertical: 6),
+                child: Container(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.max,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            return Row(
+                              children: [
+                                // Constrained box allows us to achieve a full width expander
+                                // Constrained box allows for text wrapping/cut-off since we set a maxWidth
+                                // We can get a layout that is more dynamic and looks like:
+                                // [-----------------------Full Width-------------------------]
+                                // [---Label----] [-------------------------------------------]
+                                // [--------------------Label--------------------] [----------]
+                                // Compared to
+                                // [-----------------------Full Width-------------------------]
+                                // [---------Expanded---------][--Flexible--]
+                                // Where expanded is limited to 50%
+                                // Can see this issue: https://stackoverflow.com/a/74310309
+                                ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                      maxWidth: constraints.maxWidth - 10),
+                                  child: TextFont(
+                                    text: "",
+                                    maxLines: 1,
+                                    textAlign: TextAlign.start,
+                                    richTextSpan: [
+                                      TextSpan(
+                                        text: label,
+                                        style: TextStyle(
+                                          fontSize: 18,
+                                          color: getColor(context, "black"),
+                                          fontFamily: appStateSettings["font"],
+                                          fontFamilyFallback: ['Inter'],
+                                          fontWeight: FontWeight.bold,
+                                        ),
                                       ),
-                                    ),
-                                    Expanded(
-                                      child: Container(
-                                        margin: EdgeInsetsDirectional.only(
-                                            start: 10, end: 10, top: 1),
-                                        height: 2,
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .secondaryContainer
-                                            .withOpacity(0.5),
+                                      TextSpan(
+                                        text: addAmountToString(
+                                            " ", totalCount,
+                                            extraText: extraText),
+                                        style: TextStyle(
+                                          fontSize: 15,
+                                          color: getColor(context, "textLight"),
+                                          fontFamily: appStateSettings["font"],
+                                          fontFamilyFallback: ['Inter'],
+                                        ),
                                       ),
-                                    ),
-                                  ],
-                                );
-                              },
-                            ),
-                          ),
-                          CountNumber(
-                            lazyFirstRender: false,
-                            count: totalSpent,
-                            duration: Duration(milliseconds: 1000),
-                            initialCount: 0,
-                            textBuilder: (number) {
-                              return TextFont(
-                                textAlign: TextAlign.end,
-                                text: convertToMoney(
-                                  Provider.of<AllWallets>(context),
-                                  number,
-                                  finalNumber: totalSpent.abs(),
+                                    ],
+                                  ),
                                 ),
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold,
-                                textColor: textColor,
-                              );
-                            },
-                          ),
-                        ],
+                                Expanded(
+                                  child: Container(
+                                    margin: EdgeInsetsDirectional.only(
+                                        start: 10, end: 10, top: 1),
+                                    height: 2,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .secondaryContainer
+                                        .withOpacity(0.5),
+                                  ),
+                                ),
+                              ],
+                            );
+                          },
+                        ),
                       ),
-                    ),
+                      CountNumber(
+                        lazyFirstRender: false,
+                        count: totalSpent,
+                        duration: Duration(milliseconds: 1000),
+                        initialCount: 0,
+                        decimals: snapshot.decimals,
+                        conversionKey: snapshot.semanticKey,
+                        textBuilder: (number) {
+                          return TextFont(
+                            textAlign: TextAlign.end,
+                            text: convertToMoney(
+                              snapshot.allWallets,
+                              number,
+                              finalNumber: totalSpent.abs(),
+                              decimals: snapshot.decimals,
+                              appStateSettingsPassed: snapshot.settings,
+                            ),
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            textColor: textColor,
+                          );
+                        },
+                      ),
+                    ],
                   ),
-                  onTap: () async {
-                    openContainer();
-                  },
-                  onLongPress: onLongPress,
-                );
+                ),
+              ),
+              onTap: () async {
+                openContainer();
               },
-            ),
-          ),
+              onLongPress: onLongPress,
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStreamContent(BuildContext context) {
+    final Stream<TotalWithCount?> Function(CurrencyConversionSnapshot)?
+        factory = streamFactory;
+    if (factory != null) {
+      return ValueListenableBuilder<int>(
+        valueListenable: currencySettingsVersion,
+        builder: (context, _, __) {
+          final CurrencyConversionSnapshot snapshot =
+              CurrencyConversionSnapshot.capture(
+            Provider.of<AllWallets>(context, listen: true),
+          );
+          return CurrencyConvertedStreamBuilder<TotalWithCount?>(
+            snapshot: snapshot,
+            streamKey: streamKey,
+            streamFactory: factory,
+            builder: _buildRowContent,
+          );
+        },
+      );
+    }
+    final Stream<TotalWithCount?> primary = totalWithCountStream!;
+    final Stream<TotalWithCount?> combined = combineTotalWithCountStreams(
+      primary: primary,
+      secondary: totalWithCountStream2,
+    );
+    return ValueListenableBuilder<int>(
+      valueListenable: currencySettingsVersion,
+      builder: (context, _, __) {
+        final CurrencyConversionSnapshot snapshot =
+            CurrencyConversionSnapshot.capture(
+          Provider.of<AllWallets>(context, listen: true),
+        );
+        return CurrencyConvertedStreamBuilder<TotalWithCount?>(
+          snapshot: snapshot,
+          streamKey:
+              'legacy:${identityHashCode(primary)}:${identityHashCode(totalWithCountStream2)}',
+          streamFactory: (_) => combined,
+          rebindOnSnapshotChange: false,
+          builder: _buildRowContent,
         );
       },
     );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _buildStreamContent(context);
   }
 }

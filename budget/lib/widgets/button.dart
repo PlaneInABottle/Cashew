@@ -256,6 +256,8 @@ class ButtonIcon extends StatelessWidget {
     this.iconColor,
     this.padding,
     this.iconPadding = 20,
+    this.tooltip,
+    this.semanticsLabel,
   }) : super(key: key);
   final VoidCallback onTap;
   final IconData icon;
@@ -264,27 +266,42 @@ class ButtonIcon extends StatelessWidget {
   final Color? iconColor;
   final EdgeInsetsDirectional? padding;
   final double iconPadding;
+  final String? tooltip;
+  final String? semanticsLabel;
   @override
   Widget build(BuildContext context) {
-    return Tappable(
-      child: Container(
-        height: size,
-        width: size,
-        margin: padding,
-        child: Icon(
-          icon,
-          color: iconColor == null
-              ? Theme.of(context).colorScheme.onSecondaryContainer
-              : iconColor,
-          size: size - iconPadding,
+    final String? accessibleLabel = semanticsLabel ?? tooltip;
+    Widget button = Semantics(
+      button: true,
+      label: accessibleLabel,
+      child: Tappable(
+        child: Container(
+          height: size,
+          width: size,
+          margin: padding,
+          child: Icon(
+            icon,
+            color: iconColor == null
+                ? Theme.of(context).colorScheme.onSecondaryContainer
+                : iconColor,
+            size: size - iconPadding,
+          ),
         ),
+        color: color == null
+            ? Theme.of(context).colorScheme.secondaryContainer
+            : color,
+        borderRadius: getPlatform() == PlatformOS.isIOS ? 10 : 15,
+        onTap: onTap,
       ),
-      color: color == null
-          ? Theme.of(context).colorScheme.secondaryContainer
-          : color,
-      borderRadius: getPlatform() == PlatformOS.isIOS ? 10 : 15,
-      onTap: onTap,
     );
+    if (tooltip != null) {
+      return Tooltip(
+        message: tooltip!,
+        excludeFromSemantics: true,
+        child: button,
+      );
+    }
+    return button;
   }
 }
 

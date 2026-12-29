@@ -19,6 +19,11 @@ import 'package:csv/csv.dart';
 import 'package:budget/widgets/framework/popupFramework.dart';
 import 'package:provider/provider.dart';
 
+String exportCsvWarningDescriptionKey({bool? localOnlyAndroidOverride}) =>
+    (localOnlyAndroidOverride ?? localOnlyAndroid)
+        ? "export-csv-warning-description-local"
+        : "export-csv-warning-description";
+
 Future saveCSV(
     {required BuildContext boxContext,
     required String csv,
@@ -72,7 +77,8 @@ String cleanFileNameString(String inputString) {
 }
 
 class ExportCSV extends StatelessWidget {
-  const ExportCSV({super.key});
+  const ExportCSV({super.key, this.localOnlyAndroidOverride});
+  final bool? localOnlyAndroidOverride;
 
   Future exportCSV({
     required BuildContext boxContext,
@@ -189,6 +195,7 @@ class ExportCSV extends StatelessWidget {
               child: ExportCSVPopup(
                 exportCSV: exportCSV,
                 boxContext: boxContext,
+                localOnlyAndroidOverride: localOnlyAndroidOverride,
               ),
             ),
           );
@@ -204,13 +211,17 @@ class ExportCSV extends StatelessWidget {
 
 class ExportCSVPopup extends StatefulWidget {
   const ExportCSVPopup(
-      {required this.exportCSV, required this.boxContext, super.key});
+      {required this.exportCSV,
+      required this.boxContext,
+      this.localOnlyAndroidOverride,
+      super.key});
   final Function({
     required BuildContext boxContext,
     required DateTimeRange? dateTimeRange,
     required List<String>? selectedWalletPks,
   }) exportCSV;
   final BuildContext boxContext;
+  final bool? localOnlyAndroidOverride;
 
   @override
   State<ExportCSVPopup> createState() => _ExportCSVPopupState();
@@ -236,7 +247,10 @@ class _ExportCSVPopupState extends State<ExportCSVPopup> {
               padding: const EdgeInsetsDirectional.symmetric(horizontal: 18),
               child: StatusBox(
                 title: "export-csv-warning".tr(),
-                description: "export-csv-warning-description".tr(),
+                description: exportCsvWarningDescriptionKey(
+                        localOnlyAndroidOverride:
+                            widget.localOnlyAndroidOverride)
+                    .tr(),
                 color: Colors.orange,
                 padding: EdgeInsetsDirectional.zero,
                 smallIcon: appStateSettings["outlinedIcons"]

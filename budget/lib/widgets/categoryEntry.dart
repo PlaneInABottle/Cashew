@@ -48,6 +48,7 @@ class CategoryEntry extends StatelessWidget {
     this.useHorizontalPaddingConstrained = true,
     this.getPercentageAfterText,
     this.percentageOffset = 0,
+    this.conversionSnapshot,
   }) : super(key: key);
 
   final TransactionCategory category;
@@ -77,17 +78,21 @@ class CategoryEntry extends StatelessWidget {
   final bool useHorizontalPaddingConstrained;
   final String Function(double categorySpent)? getPercentageAfterText;
   final double percentageOffset;
+  final CurrencyConversionSnapshot? conversionSnapshot;
 
   @override
   Widget build(BuildContext context) {
     Widget component;
+    final CurrencyConversionSnapshot conversion = conversionSnapshot ??
+        CurrencyConversionSnapshot.capture(
+            Provider.of<AllWallets>(context, listen: true));
 
     double categoryLimitAmount = categoryBudgetLimit == null
         ? 0
         : isAbsoluteSpendingLimit
             ? categoryBudgetLimitToPrimaryCurrency(
-                Provider.of<AllWallets>(context, listen: true),
-                categoryBudgetLimit!)
+                conversion.allWallets, categoryBudgetLimit!,
+                appStateSettingsPassed: conversion.settings)
             : categoryBudgetLimit!.amount;
 
     List<CategoryWithTotal> subCategoriesWithTotal =
@@ -208,8 +213,11 @@ class CategoryEntry extends StatelessWidget {
                                 TextFont(
                                   fontWeight: FontWeight.bold,
                                   text: convertToMoney(
-                                      Provider.of<AllWallets>(context),
-                                      amountSpent),
+                                      conversion.allWallets, amountSpent,
+                                      currencyKey: conversion.selectedCurrency,
+                                      decimals: conversion.decimals,
+                                      appStateSettingsPassed:
+                                          conversion.settings),
                                   fontSize: 20,
                                   textColor: isOverspent
                                       ? overSpentColor ??
@@ -232,9 +240,13 @@ class CategoryEntry extends StatelessWidget {
                                         child: TextFont(
                                           text: " / " +
                                               convertToMoney(
-                                                  Provider.of<AllWallets>(
-                                                      context),
-                                                  spendingLimit),
+                                                  conversion.allWallets,
+                                                  spendingLimit,
+                                                  currencyKey: conversion
+                                                      .selectedCurrency,
+                                                  decimals: conversion.decimals,
+                                                  appStateSettingsPassed:
+                                                      conversion.settings),
                                           fontSize: 14,
                                           textColor: isOverspent
                                               ? overSpentColor ??
@@ -316,9 +328,12 @@ class CategoryEntry extends StatelessWidget {
                             TextFont(
                               text: max(transactionCount, 0).toString() +
                                   " " +
-                                  (transactionCount == 1
-                                      ? "transaction".tr().toLowerCase()
-                                      : "transactions".tr().toLowerCase()),
+                                  localizedCountLabel(
+                                      context,
+                                      max(transactionCount, 0),
+                                      "transaction",
+                                      "transactions",
+                                      lowerCase: true),
                               fontSize: 14,
                               textColor: selected
                                   ? getColor(context, "black").withOpacity(0.4)
@@ -364,6 +379,7 @@ class CategoryEntry extends StatelessWidget {
                       .forEach((index, subcategoryWithTotal) {
                     categoryEntries.add(
                       CategoryEntry(
+                        conversionSnapshot: conversion,
                         percentageOffset: totalSpentPercent,
                         onTap: onTap,
                         todayPercent: todayPercent,
