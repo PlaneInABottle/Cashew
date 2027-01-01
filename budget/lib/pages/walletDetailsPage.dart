@@ -666,20 +666,11 @@ class WalletDetailsPageState extends State<WalletDetailsPage>
           },
           label:
               widget.wallet != null ? "account-total".tr() : "net-total".tr(),
-          getTextColor: appStateSettings["netTotalsColorful"] != true
-              ? null
-              : (double amount) {
-                  double? roundedWalletWithTotal = (double.tryParse(
-                      absoluteZero(amount)
-                          .toStringAsFixed(widget.wallet?.decimals ?? 2)));
-                  return appStateSettings["netTotalsColorful"] == true
-                      ? (roundedWalletWithTotal == 0
-                          ? getColor(context, "black")
-                          : amount > 0
-                              ? getColor(context, "incomeAmount")
-                              : getColor(context, "expenseAmount"))
-                      : getColor(context, "black");
-                },
+          getTextColor: widget.wallet != null ||
+                  appStateSettings["netTotalsColorful"] == true
+              ? (double amount) => accountBalanceColor(
+                  context, roundedAccountBalance(amount, widget.wallet?.decimals ?? 2))
+              : null,
           absolute: false,
           streamKey: summaryKey(
             'total',

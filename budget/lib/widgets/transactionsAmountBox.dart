@@ -10,6 +10,7 @@ import 'package:budget/widgets/currencyConvertedStreamBuilder.dart';
 import 'package:budget/widgets/openContainerNavigation.dart';
 import 'package:budget/widgets/tappable.dart';
 import 'package:budget/widgets/textWidgets.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -29,6 +30,7 @@ class TransactionsAmountBox extends StatelessWidget {
     this.totalWithCountStream2,
     required this.textColor,
     this.absolute = true,
+    this.showCashFlow = false,
     this.invertSign = false,
     this.getTextColor,
     this.currencyKey,
@@ -45,6 +47,7 @@ class TransactionsAmountBox extends StatelessWidget {
   final Stream<TotalWithCount?>? totalWithCountStream2;
   final Color textColor;
   final bool absolute;
+  final bool showCashFlow;
   final bool invertSign;
   final String? currencyKey;
   final Function(double)? getTextColor;
@@ -63,6 +66,26 @@ class TransactionsAmountBox extends StatelessWidget {
             ? (totalSpent).abs()
             : totalSpent * (invertSign == true ? -1 : 1);
     final String? displayCurrencyKey = currencyKey ?? snapshot.selectedCurrency;
+    Widget cashFlowLine(String label, double amount, String color) {
+      final formatted = convertToMoney(
+        snapshot.allWallets,
+        amount,
+        currencyKey: displayCurrencyKey,
+        decimals: snapshot.decimals,
+        appStateSettingsPassed: snapshot.settings,
+      );
+      return TextFont(
+        text: '$label: $formatted',
+        textColor: getColor(context, color),
+        fontSize: 14,
+        fontWeight: FontWeight.bold,
+        textAlign: TextAlign.center,
+        autoSizeText: true,
+        minFontSize: 10,
+        maxLines: 1,
+      );
+    }
+
     return Column(
       children: [
         CountNumber(
@@ -95,6 +118,11 @@ class TransactionsAmountBox extends StatelessWidget {
             );
           },
         ),
+        if (showCashFlow) ...[
+          SizedBox(height: 4),
+          cashFlowLine("income".tr(), data?.income ?? 0, "incomeAmount"),
+          cashFlowLine("expense".tr(), data?.expense ?? 0, "expenseAmount"),
+        ],
         SizedBox(height: 6),
         TextFont(
           maxLines: 2,

@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:async/async.dart';
 
+import 'package:budget/colors.dart';
 import 'package:budget/database/tables.dart';
 import 'package:budget/pages/homePage/homePageWalletSwitcher.dart';
 import 'package:budget/pages/transactionFilters.dart';
@@ -14,6 +15,7 @@ import 'package:budget/struct/languageMap.dart';
 import 'package:budget/struct/settings.dart';
 import 'package:budget/widgets/budgetContainer.dart';
 import 'package:budget/widgets/countNumber.dart';
+import 'package:budget/widgets/textWidgets.dart';
 import 'package:budget/widgets/transactionsAmountBox.dart';
 import 'package:budget/widgets/walletEntry.dart';
 import 'package:budget/widgets/watchAllWallets.dart';
@@ -200,6 +202,104 @@ void main() {
     appStateSettings['cachedCurrencyExchangeDate'] = '2026-12-28';
     appStateSettings['customCurrencyAmounts'] = <String, dynamic>{};
     appStateSettings['showTotalSpentForBudget'] = false;
+  });
+
+  testWidgets('signed account balances use theme colors even without arrows',
+      (tester) async {
+    final wallet = _wallet('wallet-usd', 'usd');
+    appStateSettings['accountColorfulAmountsWithArrows'] = false;
+    for (final brightness in Brightness.values) {
+      final theme = ThemeData(brightness: brightness);
+      final palette = getAppColors(
+          brightness: brightness, themeData: theme, accentColor: Colors.blue);
+      await tester.pumpWidget(_localizedApp(
+        wallets: _allWallets([wallet]),
+        home: Theme(
+          data: theme.copyWith(extensions: [palette]),
+          child: Scaffold(
+            body: Column(children: [
+              for (final amount in [1.0, -1.0, -0.004])
+                AmountAccount(
+                  walletWithDetails:
+                      WalletWithDetails(wallet: wallet, totalSpent: amount),
+                  textAlign: TextAlign.start,
+                  fontSize: 16,
+                ),
+            ]),
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      final amounts = tester.widgetList<TextFont>(find.byType(TextFont));
+      expect(amounts.map((w) => w.textColor), [
+        palette.colors['incomeAmount'],
+        palette.colors['expenseAmount'],
+        palette.colors['black'],
+      ]);
+    }
+  });
+
+  test('upcoming cash flow separates offsetting amounts across wallets',
+      () async {
+    final db = FinanceDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    await db.into(db.categories).insert(CategoriesCompanion.insert(
+          categoryPk: const Value('cat'),
+          name: 'Food',
+          order: 0,
+        ));
+    final wallets = _allWallets([
+      _wallet('wallet-usd', 'usd'),
+      _wallet('wallet-try', 'try', order: 1),
+    ]);
+    for (final amount in [10.0, -500.0, -20.0]) {
+      await db.into(db.transactions).insert(TransactionsCompanion.insert(
+            name: 'scheduled',
+            amount: amount,
+            note: '',
+            categoryFk: 'cat',
+            walletFk: Value(amount > 0 ? 'wallet-usd' : 'wallet-try'),
+            dateCreated: Value(DateTime.now().add(const Duration(days: 2))),
+            type: const Value(TransactionSpecialType.upcoming),
+            paid: Value(amount == -20),
+            income: Value(amount > 0),
+          ));
+    }
+    final result = await db
+        .watchTotalWithCountOfUpcomingOverdue(
+          allWallets: wallets,
+          isOverdueTransactions: false,
+        )
+        .first;
+    expect(result!.count, 2);
+    expect(result.total, 0);
+    expect(result.income, 10);
+    expect(result.expense, 10);
+  });
+
+  testWidgets('narrow upcoming card keeps both amounts when net is zero',
+      (tester) async {
+    await tester.pumpWidget(_localizedApp(
+      wallets: _allWallets([_wallet('wallet-usd', 'usd')]),
+      home: Scaffold(
+        body: SizedBox(
+          width: 140,
+          child: TransactionsAmountBox(
+            label: 'Upcoming',
+            absolute: false,
+            showCashFlow: true,
+            textColor: Colors.black,
+            totalWithCountStream: Stream.value(
+              TotalWithCount(total: 0, count: 2, income: 10, expense: 10),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final labels = tester.widgetList<TextFont>(find.byType(TextFont));
+    expect(labels.map((w) => w.text),
+        containsAll([r'Income: $10', r'Expense: $10']));
   });
 
   test('captured settings drive delayed table emissions and rates', () async {

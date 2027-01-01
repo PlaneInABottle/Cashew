@@ -17,6 +17,14 @@ Color getColor(BuildContext context, String colorName) {
   return Theme.of(context).colorScheme.onSurface;
 }
 
+double roundedAccountBalance(double balance, int decimals) =>
+    double.parse(absoluteZero(balance).toStringAsFixed(decimals));
+
+Color accountBalanceColor(BuildContext context, double rounded) {
+  if (rounded == 0) return getColor(context, "black");
+  return getColor(context, rounded > 0 ? "incomeAmount" : "expenseAmount");
+}
+
 AppColors getAppColors(
     {required Brightness brightness,
     required ThemeData themeData,

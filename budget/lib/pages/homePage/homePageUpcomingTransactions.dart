@@ -37,6 +37,7 @@ class HomePageUpcomingTransactions extends StatelessWidget {
                       UpcomingOverdueTransactions(overdueTransactions: false),
                   label: "upcoming".tr(),
                   absolute: false,
+                  showCashFlow: true,
                   streamKey:
                       'Upcoming|false|${identityHashCode(database)}|$refreshBucket|${_upcomingCycleSettingsSignature()}',
                   streamFactory: (snapshot) =>
@@ -64,6 +65,7 @@ class HomePageUpcomingTransactions extends StatelessWidget {
                       UpcomingOverdueTransactions(overdueTransactions: true),
                   label: "overdue".tr(),
                   absolute: false,
+                  showCashFlow: true,
                   streamKey:
                       'Upcoming|true|${identityHashCode(database)}|$refreshBucket|${_upcomingCycleSettingsSignature()}',
                   streamFactory: (snapshot) =>

@@ -7260,10 +7260,17 @@ class FinanceDatabase extends _$FinanceDatabase {
     List<Stream<TotalWithCount?>> mergedStreams = [];
     for (TransactionWallet wallet in conversionWallets.list) {
       final totalAmt = transactions.amount.sum();
+      final income = transactions.amount.sum(
+          filter: transactions.amount.isBiggerThanValue(0));
+      final expense = transactions.amount.sum(
+          filter: transactions.amount.isSmallerThanValue(0));
+      final ratio = amountRatioToPrimaryCurrency(
+          conversionWallets, wallet.currency,
+          appStateSettingsPassed: conversionSettings);
       final totalCount = transactions.transactionPk.count();
       final $CategoriesTable subCategories = alias(categories, 'subCategories');
       final query = selectOnly(transactions)
-        ..addColumns([totalAmt, totalCount])
+        ..addColumns([totalAmt, totalCount, income, expense])
         ..join([
           innerJoin(categories,
               categories.categoryPk.equalsExp(transactions.categoryFk)),
@@ -7292,7 +7299,6 @@ class FinanceDatabase extends _$FinanceDatabase {
               joinedWithSubcategoriesTable: subCategories,
               joinedWithObjectiveLoans: null,
             ) &
-            // transactions.income.equals(false) &
             transactions.paid.equals(false) &
             transactions.skipPaid.equals(false) &
             transactions.walletFk.equals(wallet.walletPk) &
@@ -7311,8 +7317,9 @@ class FinanceDatabase extends _$FinanceDatabase {
                     .equals(TransactionSpecialType.upcoming.index)));
       mergedStreams.add(query
           .map((row) => TotalWithCount(
-              total: (row.read(totalAmt) ?? 0) *
-                  (amountRatioToPrimaryCurrency(conversionWallets, wallet.currency, appStateSettingsPassed: conversionSettings)),
+              total: (row.read(totalAmt) ?? 0) * ratio,
+              income: (row.read(income) ?? 0) * ratio,
+              expense: (row.read(expense) ?? 0).abs() * ratio,
               count: row.read(totalCount) ?? 0))
           .watchSingle());
     }
@@ -7325,6 +7332,8 @@ class FinanceDatabase extends _$FinanceDatabase {
         .map((list) => list.where((x) => x != null))
         .map((list) => list.reduce((acc, val) => TotalWithCount(
             total: (acc?.total ?? 0) + (val?.total ?? 0),
+            income: (acc?.income ?? 0) + (val?.income ?? 0),
+            expense: (acc?.expense ?? 0) + (val?.expense ?? 0),
             count: (acc?.count ?? 0) + (val?.count ?? 0))));
   }
 
@@ -8091,7 +8100,15 @@ class TotalWithCount {
   final double total;
   final int count;
 
-  TotalWithCount({required this.total, required this.count});
+  final double income;
+  final double expense;
+
+  TotalWithCount({
+    required this.total,
+    required this.count,
+    this.income = 0,
+    this.expense = 0,
+  });
 
   @override
   String toString() {

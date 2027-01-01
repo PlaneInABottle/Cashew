@@ -336,33 +336,25 @@ class AmountAccount extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    double? roundedWalletWithTotal = (double.tryParse(
-        absoluteZero(walletWithDetails.totalSpent ?? 0)
-            .toStringAsFixed(walletWithDetails.wallet.decimals)));
-    Color textColor =
-        appStateSettings["accountColorfulAmountsWithArrows"] == true
-            ? roundedWalletWithTotal == 0
-                ? getColor(context, "black")
-                : (walletWithDetails.totalSpent ?? 0) > 0
-                    ? getColor(context, "incomeAmount")
-                    : getColor(context, "expenseAmount")
-            : getColor(context, "black");
-    double finalTotal =
-        appStateSettings["accountColorfulAmountsWithArrows"] == true
-            ? (walletWithDetails.totalSpent ?? 0).abs()
-            : (absoluteZero(walletWithDetails.totalSpent ?? 0));
+    final balance = absoluteZero(walletWithDetails.totalSpent ?? 0);
+    final decimals = walletWithDetails.wallet.decimals;
+    final rounded = roundedAccountBalance(balance, decimals);
+    final textColor = accountBalanceColor(context, rounded);
+    final showArrows =
+        appStateSettings["accountColorfulAmountsWithArrows"] == true;
+    final finalTotal = showArrows ? balance.abs() : balance;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (appStateSettings["accountColorfulAmountsWithArrows"] == true)
+        if (showArrows)
           AnimatedSizeSwitcher(
-            child: roundedWalletWithTotal == 0
+            child: rounded == 0
                 ? Container(
                     key: ValueKey(1),
                   )
                 : IncomeOutcomeArrow(
                     key: ValueKey(2),
-                    isIncome: (walletWithDetails.totalSpent ?? 0) > 0,
+                    isIncome: balance > 0,
                     iconSize: 24,
                     width: 14,
                     height: 10,
